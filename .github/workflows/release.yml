@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Tagged firmware release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check version tag
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install release toolchain
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=xpack-arm-none-eabi-gcc-12.3.1-1.2-linux-x64.tar.gz
+          curl -fsSL --retry 3 -O "https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v12.3.1-1.2/$archive"
+          echo "771dfb9d10e7339ac40f3a32be9cd287405c537ca0bf16e1dbf6fa6f1fc1dd2a  $archive" | sha256sum -c
+          mkdir arm-toolchain
+          tar xzf "$archive" --strip-components=1 -C arm-toolchain
+          python3 -m venv emulator
+          emulator/bin/pip install --only-binary=:all: unicorn==2.1.4
+          echo "$RUNNER_TEMP/arm-toolchain/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/emulator/bin" >> "$GITHUB_PATH"
+
+      - name: Test and package the tagged source
+        run: |
+          make -j2 test firmware-ztk check-boot
+          python3 -m unittest discover -s tests
+          python3 tools/ztk.py build/ZOYI-703S-FW-V143.ZTK --compare-bin build/CarlOSC-ZT703S-standalone.bin
+          make -j2 firmware-recovery
+          python3 tools/ztk.py build/CarlOSC-Recovery-ZT703S.ZTK --compare-bin build/CarlOSC-ZT703S-recovery.bin
+          cd build
+          files=(ZOYI-703S-FW-V143.ZTK CarlOSC-ZT703S-standalone.elf CarlOSC-Recovery-ZT703S.ZTK)
+          sha256sum "${files[@]}" > SHA256SUMS
+
+      - name: Publish installer, symbols and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$RELEASE_TAG"
+          notes="$RUNNER_TEMP/release-notes.md"
+          # On manual dispatch the workflow can be newer than the firmware tag.
+          git archive "$GITHUB_WORKFLOW_SHA" tools/release_notes.sh docs/releases | tar -x -C "$RUNNER_TEMP"
+          bash "$RUNNER_TEMP/tools/release_notes.sh" "$tag" "$GITHUB_REPOSITORY" > "$notes"
+          flags=(--verify-tag --title "CarlOSC $tag" --notes-file "$notes")
+          if [[ "$tag" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$tag" "${flags[@]}" \
+            "build/ZOYI-703S-FW-V143.ZTK#Install CarlOSC — ZOYI-703S-FW-V143.ZTK" \
+            "build/CarlOSC-ZT703S-standalone.elf#Optional developer debugging symbols (.elf)" \
+            "build/SHA256SUMS#Optional download checksums (SHA256SUMS)" \
+            "build/CarlOSC-Recovery-ZT703S.ZTK#CarlOSC Recovery for ZT703S"

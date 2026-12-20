@@ -1,0 +1,1 @@
+Inflate sources from zlib, pinned at upstream commit `99623ef7097352da7993ba614161fd6a311e046e`. This is the subset used for PNG screenshot viewing. CarlOSC supplies its allocator and builds with `Z_SOLO` and `NO_GZIP`. See [LICENSE](LICENSE).

@@ -1,0 +1,2466 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarlOSC Debug (Unsupported)</title>
+<style>
+:root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101718; color: #e6efeb; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 60rem; margin: clamp(1.5rem, 7vh, 4rem) auto 0; padding: 0 1.25rem 2rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+h1 { margin: 0; font-size: 1.55rem; letter-spacing: -.035em; }
+.support-status { margin: .3rem 0 0; color: #ffc572; font-size: .95rem; font-weight: 650; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+button { font: inherit; font-weight: 650; cursor: pointer; border: 1px solid #49605a; border-radius: .4rem; background: #233935; color: #e6efeb; padding: .55rem .8rem; }
+header .actions button:first-child { background: #92e0c1; color: #0e2720; border-color: #92e0c1; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid #ffc572; outline-offset: 3px; }
+.safety-notice { margin-top: 1rem; padding: .8rem 1rem; border: 1px solid #7b633c; border-radius: .45rem; background: #241f16; line-height: 1.5; font-size: .87rem; }
+.safety-notice h2 { margin: 0; color: #ffc572; font-size: .95rem; }
+.safety-notice p { margin: .45rem 0 0; }
+#serial-confirm { width: min(28rem, calc(100% - 2rem)); padding: 1.2rem; border: 1px solid #7b633c; border-radius: .6rem; background: #241f16; color: #e6efeb; line-height: 1.5; }
+#serial-confirm::backdrop { background: rgb(0 0 0 / .7); }
+#serial-confirm h2 { margin: 0 0 .6rem; color: #ffc572; font-size: 1.1rem; }
+#serial-confirm p { margin: .6rem 0; }
+#serial-confirm .actions { justify-content: flex-end; margin-top: 1.1rem; }
+#serial-confirm-continue { color: #292016; background: #ffc572; border-color: #ffc572; }
+.mode-bar { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1.4rem; }
+.mode-bar button[aria-pressed="true"] { background: #92e0c1; color: #0e2720; border-color: #92e0c1; }
+.workspace { margin-top: .8rem; }
+.instrument-form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem .8rem; margin: .9rem 0; }
+.instrument-form label { display: grid; gap: .35rem; font-size: .85rem; color: #b4cbc2; }
+select, input[type="number"] { min-height: 2.4rem; max-width: 10rem; padding: .4rem .55rem; border: 1px solid #49605a; border-radius: .35rem; color: #e6efeb; background: #172723; font: inherit; }
+.readout table { width: 100%; text-align: left; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: .7rem; font-size: .88rem; }
+.readout th, .readout td { padding: .45rem .5rem; border-bottom: 1px solid #344843; }
+.readout caption { text-align: left; color: #b4cbc2; padding-bottom: .3rem; }
+#feedback { color: #ffc572; }
+.section-rule { margin-top: 1.1rem; border-top: 1px solid #344843; padding-top: .8rem; }
+.instrument-title { display: flex; gap: .8rem; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+.instrument-title h2, .section-rule h3 { font-size: 1rem; margin: 0; }
+.badge { border: 1px solid #49605a; border-radius: .35rem; padding: .26rem .55rem; color: #b4cbc2; font-size: .82rem; }
+.badge[data-state="0"], .badge[data-state="4"] { color: #ffc572; }
+.badge[data-state="2"], .badge[data-state="5"] { color: #92e0c1; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .6rem; margin: .75rem 0; }
+.stats div { padding: .5rem .65rem; border: 1px solid #344843; border-radius: .35rem; }
+.stats dt { color: #b4cbc2; font-size: .78rem; }
+.stats dd { margin: .3rem 0 0; font-variant-numeric: tabular-nums; }
+.scroll-table { overflow-x: auto; }
+.scroll-table th, .scroll-table td { white-space: nowrap; }
+.file-name { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+.file-size { white-space: nowrap; }
+#file-progress { width: min(100%, 25rem); accent-color: #92e0c1; }
+#file-status { min-height: 1.3em; }
+
+.mode-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .8rem; }
+.mode-actions button { font-size: .86rem; }
+canvas { display: block; width: 100%; height: auto; margin-top: 1rem; border: 1px solid #34554e; border-radius: .25rem; background: #101a18; }
+.chart-label { font-size: .9rem; color: #b4cbc2; margin: .6rem 0 .3rem; min-height: 1.4em; }
+#generator-status { font-size: .82rem; font-weight: 700; color: #ffc572; }
+#generator-status[data-on="true"] { color: #92e0c1; }
+[hidden] { display: none !important; }
+.readout { border: 1px solid #344843; border-radius: .65rem; background: #151f1d; min-height: 15rem; margin: 0; padding: 1rem 1.2rem; }
+#function { margin: 0; font-weight: 650; color: #a9c9bf; }
+.measurement { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; margin: .45rem 0; }
+#value { color: #aaf5d9; font: 600 clamp(2.4rem, 9vw, 4.5rem)/1.25 ui-monospace, monospace; letter-spacing: -.055em; overflow-wrap: anywhere; }
+#unit { color: #a9c9bf; font-size: 1.35rem; }
+#flags { min-height: 1.3em; color: #ffc572; margin: 0; }
+#connection { margin: .95rem 0 .45rem; font-size: .95rem; }
+.notes { font-size: .87rem; color: #a9bbb5; line-height: 1.5; margin: 0; }
+.notes a, #protocol-format a { color: #aaf5d9; }
+#protocol-format:not(:target) { display: none; }
+#protocol-format { line-height: 1.5; }
+#protocol-format code { color: #aaf5d9; }
+</style>
+<main>
+  <header>
+    <div>
+      <h1>CarlOSC Debug</h1>
+      <p class="support-status">This software is unsupported.</p>
+    </div>
+    <div class="actions">
+      <button id="connect" type="button">Connect Serial Debug</button>
+      <button id="demo" type="button">Demo</button>
+      <button id="diagnostics-tab" type="button" aria-pressed="false" disabled>Diagnostics</button>
+    </div>
+  </header>
+  <aside class="safety-notice" aria-labelledby="serial-safety-title">
+    <h2 id="serial-safety-title">Serial Debug safety notice</h2>
+    <p><strong>Separated extra-low voltage DC only.</strong> With Serial Debug enabled, all measurement and generator leads must be disconnected or connected only to a DC circuit designed to stay at extra-low voltage in normal use and if a single fault occurs. The circuit under test must be electrically separated from mains and higher-voltage circuits, with no other connection to earth ground or external equipment.</p>
+    <p>Serial Debug can connect the instrument ground to the host computer. Improper connections can cause electric shock, fire, or equipment damage. Galvanic isolation of the Serial Debug connection is recommended. These restrictions apply even when an isolator is used.</p>
+    <p>If isolation or voltage is uncertain, disconnect all test leads and leave Serial Debug off. You are responsible for verifying both throughout use.</p>
+    <p><strong>Disclaimer.</strong> To the extent permitted by applicable law, Serial Debug is provided “as is,” without express or implied warranties. Use is at your own risk. The copyright holder disclaims liability for injury, loss, or damage arising from use to the extent permitted by applicable law.</p>
+  </aside>
+  <dialog id="serial-confirm" aria-labelledby="serial-confirm-title" aria-describedby="serial-confirm-limit">
+    <h2 id="serial-confirm-title">Connect Serial Debug?</h2>
+    <p id="serial-confirm-limit"><strong>Separated extra-low voltage DC only.</strong> Disconnect all test leads or verify that they connect only to a circuit designed to stay at extra-low DC voltage even if a single fault occurs. Keep the circuit isolated from mains, earth ground, and other equipment.</p>
+    <p>Serial Debug can tie instrument and computer grounds together. Improper connections can cause shock, fire, or equipment damage. Galvanic isolation of the debug connection is recommended.</p>
+    <p>Serial Debug is provided “as is,” without warranty to the extent permitted by law. By continuing, you acknowledge the risks, confirm that these conditions are met, and choose to proceed at your own risk.</p>
+    <form method="dialog" class="actions">
+      <button type="submit" autofocus>Cancel</button>
+      <button id="serial-confirm-continue" type="button">Confirm and connect</button>
+    </form>
+  </dialog>
+  <nav class="mode-bar" aria-label="Instrument mode">
+    <button type="button" data-mode="0" aria-pressed="true" disabled>Meter</button>
+    <button type="button" data-mode="1" aria-pressed="false" disabled>Scope</button>
+    <button type="button" data-mode="2" aria-pressed="false" disabled>Generator</button>
+    <button type="button" data-mode="3" aria-pressed="false" disabled hidden>Impedance</button>
+    <button type="button" id="files-tab" aria-pressed="false" disabled>Device files</button>
+  </nav>
+  <div class="workspace">
+    <section class="readout" id="meter-view" aria-label="Meter reading">
+      <p id="function">Meter</p>
+      <div class="measurement"><span id="value">—</span><span id="unit"></span></div>
+      <p id="flags"></p>
+      <div class="instrument-form">
+        <label>Function <select id="meter-function"></select></label>
+        <button type="button" id="meter-hold">Hold reading</button>
+      </div>
+      <div class="mode-actions" aria-label="Meter logging">
+        <button type="button" id="record-meter">Start log</button>
+        <button type="button" id="export-meter" disabled>Download log CSV</button>
+      </div>
+      <p class="chart-label" id="meter-log-status"></p>
+      <section class="section-rule" aria-labelledby="meter-stats-title">
+        <div class="instrument-title">
+          <h2 id="meter-stats-title">Reading statistics</h2>
+          <button type="button" id="reset-meter-stats">Reset statistics</button>
+        </div>
+        <dl class="stats">
+          <div><dt>Minimum</dt><dd id="meter-min">—</dd></div>
+          <div><dt>Maximum</dt><dd id="meter-max">—</dd></div>
+          <div><dt>Mean</dt><dd id="meter-mean">—</dd></div>
+          <div><dt>Peak-to-peak</dt><dd id="meter-span">—</dd></div>
+          <div><dt>Std. deviation</dt><dd id="meter-sd">—</dd></div>
+          <div><dt>Readings</dt><dd id="meter-count">0</dd></div>
+        </dl>
+        <canvas id="meter-trend" width="1000" height="220" aria-label="Trend of the latest meter readings" hidden>Meter trend</canvas>
+      </section>
+    </section>
+    <section class="readout" id="scope-view" aria-label="Oscilloscope" hidden>
+      <div class="instrument-title">
+        <p class="chart-label" id="scope-scale"></p>
+        <span class="badge" id="scope-state" role="status">Waiting</span>
+      </div>
+      <canvas id="scope-plot" width="1000" height="380" aria-label="Oscilloscope waveforms">Oscilloscope waveforms</canvas>
+      <div class="instrument-form">
+        <label>Timebase <select id="scope-timebase"></select></label>
+        <label>Vertical scale <select id="scope-volts"></select></label>
+        <button type="button" id="scope-hold">Hold</button>
+        <button type="button" id="export-scope" disabled>Download visible CSV</button>
+        <button type="button" id="view-full-scope" aria-pressed="false" disabled>View full capture</button>
+        <button type="button" id="export-full-scope" disabled>Download full capture</button>
+      </div>
+      <div class="instrument-form" id="full-scope-navigation" hidden>
+        <label>Zoom <select id="full-scope-zoom"><option value="1">Full record</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option><option value="32">32×</option><option value="64">64×</option></select></label>
+        <label>Position <input type="range" id="full-scope-pan" min="0" max="0" value="0" disabled></label>
+      </div>
+      <section class="section-rule" id="capture-analysis" aria-label="Full capture analysis" hidden>
+        <div class="instrument-form">
+          <label>View <select id="capture-plot-mode"><option value="time">Time</option><option value="xy">X–Y</option><option value="fft">FFT</option></select></label>
+          <label><span>Channel math</span><span><input type="checkbox" id="capture-math"> CH1 − CH2</span></label>
+          <button type="button" id="capture-math-export" disabled>Download math CSV</button>
+          <label><span>Cursors</span><span><input type="checkbox" id="capture-cursors"> Time and level</span></label>
+        </div>
+        <div class="instrument-form" id="capture-cursor-controls" hidden>
+          <label>Time A <input type="range" id="capture-time-a" min="0" value="0"></label>
+          <label>Time B <input type="range" id="capture-time-b" min="0" value="0"></label>
+          <label>Level A <input type="number" id="capture-level-a" value="0" step="any"></label>
+          <label>Level B <input type="number" id="capture-level-b" value="0" step="any"></label>
+        </div>
+        <p class="chart-label" id="capture-cursor-result" aria-live="polite" hidden></p>
+        <div class="instrument-form" id="capture-fft-controls" hidden>
+          <label>Signal <select id="capture-fft-source"></select></label>
+          <label>Samples <select id="capture-fft-window"><option value="full">Full capture</option><option value="visible">Visible time window</option></select></label>
+          <label>Start (Hz) <input type="number" id="capture-fft-start" min="0" step="any" value="0"></label>
+          <label>Stop (Hz) <input type="number" id="capture-fft-stop" min="0" step="any"></label>
+          <label>Marker A (Hz) <input type="number" id="capture-fft-marker-a" min="0" step="any"></label>
+          <label>Marker B (Hz) <input type="number" id="capture-fft-marker-b" min="0" step="any"></label>
+        </div>
+        <p class="chart-label" id="capture-fft-result" role="status" hidden></p>
+      </section>
+      <div class="mode-actions">
+        <span id="full-scope-status" role="status">Hold or complete a Single capture to download the full record.</span>
+        <button type="button" id="cancel-full-scope" hidden>Cancel download</button>
+      </div>
+      <details class="section-rule" id="capture-decode" hidden>
+        <summary>Protocol decode</summary>
+        <form class="instrument-form" id="decode-form">
+          <label>Protocol <select id="decode-protocol"><option value="1">I²C</option><option value="2">SPI</option><option value="0">UART</option></select></label>
+          <label>Inputs <select id="decode-input"></select></label>
+          <label id="decode-baud-label" hidden>Baud <input type="number" id="decode-baud" min="50" max="2000000" value="115200" required></label>
+          <label id="decode-parity-label" hidden>Parity <select id="decode-parity"><option value="0">None</option><option value="1">Even</option><option value="2">Odd</option><option value="3">Mark</option><option value="4">Space</option></select></label>
+          <label id="decode-stop-label" hidden>Stop bits <select id="decode-stop"><option value="2">1</option><option value="3">1.5</option><option value="4">2</option></select></label>
+          <label id="decode-invert-label" hidden>Polarity <select id="decode-invert"><option value="0">Normal</option><option value="1">Inverted</option></select></label>
+          <label id="decode-spi-mode-label" hidden>SPI mode <select id="decode-spi-mode"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+          <label id="decode-spi-order-label" hidden>Bit order <select id="decode-spi-order"><option value="0">MSB first</option><option value="1">LSB first</option></select></label>
+          <label id="decode-spi-gap-label" hidden>Word gap <select id="decode-spi-gap"><option value="4">10 µs</option><option value="6">50 µs</option><option value="7" selected>100 µs</option><option value="9">500 µs</option><option value="10">1 ms</option></select></label>
+          <label id="decode-bits-label" hidden>Data bits <select id="decode-bits"></select></label>
+          <button type="submit" id="decode-run">Decode capture</button>
+          <button type="button" id="decode-cancel" hidden>Cancel decode</button>
+        </form>
+        <p id="decode-status" class="chart-label" role="status"></p>
+        <div id="decode-results" hidden>
+          <div class="instrument-form">
+            <label>Filter <select id="decode-filter"><option value="all">All events</option><option value="nack">NACK</option><option value="issues">Warnings and errors</option><option value="address">I²C addresses</option><option value="data">Data</option></select></label>
+            <button type="button" id="decode-export">Download decoder CSV</button>
+            <button type="button" id="decode-previous">Previous</button>
+            <button type="button" id="decode-next">Next</button>
+            <span id="decode-page-label"></span>
+          </div>
+          <div class="scroll-table">
+            <table>
+              <thead><tr><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Value</th><th scope="col">Status</th></tr></thead>
+              <tbody id="decode-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+      <section class="section-rule" aria-labelledby="trigger-title">
+        <h3 id="trigger-title">Edge trigger</h3>
+        <form class="instrument-form" id="trigger-form">
+          <label>Mode <select id="trigger-mode"><option value="0">Auto</option><option value="1">Normal</option><option value="2">Single</option></select></label>
+          <label>Source <select id="trigger-source"><option value="0">CH1</option><option value="1">CH2</option></select></label>
+          <label>Edge <select id="trigger-edge"><option value="0">Rising</option><option value="1">Falling</option></select></label>
+          <label>Level (V) <input id="trigger-level" type="number" min="-1000" max="1000" step=".001" required></label>
+          <label>Position (%) <input id="trigger-position" type="number" min="0" max="100" step="1" required></label>
+          <button type="submit" id="apply-trigger">Apply trigger</button>
+        </form>
+        <div class="mode-actions">
+          <button type="button" id="single-arm" hidden>Arm single</button>
+          <button type="button" id="force-capture">Force capture</button>
+        </div>
+      </section>
+      <div class="scroll-table" id="visible-frame-measurements">
+        <table>
+          <caption>Visible frame measurements</caption>
+          <thead><tr><th scope="col">Channel</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Peak-to-peak</th><th scope="col">Mean</th><th scope="col">RMS</th><th scope="col">AC RMS</th><th scope="col">Est. frequency</th><th scope="col">Est. duty</th></tr></thead>
+          <tbody id="scope-measurements"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="readout" id="generator-view" aria-label="Signal generator" hidden>
+      <strong id="generator-status">Output off</strong>
+      <p class="chart-label" id="generator-settings"></p>
+      <canvas id="generator-plot" width="1000" height="380" aria-label="Generator waveform preview">Generator waveform preview</canvas>
+      <form class="instrument-form" id="generator-form">
+        <label>Waveform <select id="generator-wave"></select></label>
+        <label>Frequency (Hz) <input id="generator-frequency" type="number" min="0.001" max="1000000" step="any" required></label>
+        <label>Level (%) <input id="generator-level" type="number" min="0" max="100" step="1" required></label>
+        <button type="submit" id="apply-generator">Apply settings</button>
+        <button type="button" id="generator-output">Turn output on</button>
+      </form>
+    </section>
+    <section class="readout" id="impedance-view" aria-labelledby="impedance-title" hidden>
+      <h2 id="impedance-title">Impedance</h2>
+      <form id="impedance-form" class="instrument-form">
+        <label>Measurement <select id="impedance-kind"><option value="sweep">Sweep</option><option value="single">Single frequency</option></select></label>
+        <label><span id="impedance-start-label">Start frequency</span><select id="impedance-start"></select></label>
+        <label id="impedance-stop-label">Stop frequency <select id="impedance-stop"></select></label>
+        <label>Reference resistor (Ω) <input id="impedance-reference" type="number" value="10000" min="1" max="500000" step=".001" required></label>
+        <label>Excitation <select id="impedance-excitation"><option value="0">DAC sine</option><option value="1">PWM square</option></select></label>
+        <label>Averages <select id="impedance-average"></select></label>
+        <button type="submit" id="impedance-run">Start sweep</button>
+        <button type="button" id="impedance-cancel" disabled>Cancel</button>
+      </form>
+      <p class="chart-label" id="impedance-status" role="status">Ready</p>
+      <div class="mode-actions">
+        <button type="button" id="impedance-overlay" disabled>Keep as reference</button>
+        <button type="button" id="impedance-clear-overlay" hidden>Clear reference</button>
+        <button type="button" id="impedance-export" disabled>Download CSV</button>
+      </div>
+      <div id="impedance-plots" hidden>
+        <p class="chart-label" id="impedance-plot-label"></p>
+        <canvas id="impedance-esr" width="1000" height="180" aria-label="ESR in ohms by frequency"></canvas>
+        <canvas id="impedance-l" width="1000" height="180" aria-label="Inductance in microhenries by frequency"></canvas>
+      </div>
+      <div class="scroll-table" id="impedance-table" hidden>
+        <table>
+          <thead><tr><th scope="col">Frequency</th><th scope="col">ESR</th><th scope="col">Reactance</th><th scope="col">Inductance</th><th scope="col">Quality</th></tr></thead>
+          <tbody id="impedance-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="readout" id="files-view" aria-labelledby="files-title" hidden>
+      <div class="instrument-title">
+        <h2 id="files-title">Device files</h2>
+        <div class="mode-actions">
+          <button type="button" id="refresh-files">Refresh list</button>
+          <button type="button" id="download-calibration" disabled>Download Calibration</button>
+        </div>
+      </div>
+      <div class="instrument-form">
+        <label>Show
+          <select id="file-category">
+            <option value="all">All saved files</option>
+            <option value="0">Meter logs</option>
+            <option value="1">Screenshots</option>
+            <option value="2">Scope captures</option>
+          </select>
+        </label>
+      </div>
+      <table aria-label="Saved files">
+        <thead><tr><th scope="col">File</th><th scope="col">Type</th><th scope="col">Size</th><th scope="col">Action</th></tr></thead>
+        <tbody id="file-rows"></tbody>
+      </table>
+      <p id="file-status" class="chart-label" role="status"></p>
+      <progress id="file-progress" aria-label="Download progress" max="1" value="0" hidden></progress>
+      <button type="button" id="cancel-download" hidden>Cancel download</button>
+      <p id="file-log-note" class="notes" hidden>Live meter logging pauses while transferring files.</p>
+    </section>
+    <section class="readout" id="diagnostics-view" aria-labelledby="diagnostics-title" hidden>
+      <div class="instrument-title">
+        <h2 id="diagnostics-title">Diagnostics</h2>
+        <div class="actions">
+          <button id="refresh-diagnostics" type="button">Refresh</button>
+          <button id="download-diagnostics" type="button" disabled>Download JSON</button>
+        </div>
+      </div>
+      <dl class="stats" id="diagnostics-values"></dl>
+      <p class="notes" id="diagnostics-status" role="status"></p>
+    </section>
+  </div>
+  <p id="connection" role="status">Disconnected</p>
+  <p id="feedback" class="notes" role="status" hidden></p>
+  <p class="notes">On compatible firmware, open Menu → Misc → Serial Debug on the instrument before connecting. Demo runs without hardware.
+    <a id="protocol-link" href="#protocol-format">Protocol format</a>
+  </p>
+  <section class="readout section-rule" id="protocol-format" aria-labelledby="protocol-title" tabindex="-1">
+    <div class="instrument-title">
+      <h2 id="protocol-title">CarlOSC Debug binary protocol v1</h2>
+      <a href="#protocol-link">Close reference</a>
+    </div>
+    <p>Serial Debug identifies the instrument as <code>m45software.com:CarlOSC-&lt;device-id&gt;</code>, with the MCU UID as 24 uppercase hexadecimal digits.</p>
+    <p>The browser opens the serial port at 115200 baud and sends one request at a time. Each frame starts with <code>43 4F</code> (hex), followed by version <code>01</code>, an opcode byte, a little-endian <code>u16</code> payload length, and up to 1024 payload bytes. Replies use the request opcode with bit 7 set. All multibyte fields are little-endian. <code>f32</code> is IEEE 754 binary32.</p>
+    <p>The protocol version remains 1. Full RAW downloads require CarlOSC Debug 0.8.0-7 or later, impedance commands require 0.8.0-8 or later, and held-capture decoding requires 0.8.0-9 or later. Unsupported commands reply with a one-byte status <code>01</code>.</p>
+    <p>For example, <code>43 4F 01 01 00 00</code> requests the device identity.</p>
+    <table>
+      <caption>Opcodes are hexadecimal. Fields appear in wire order.</caption>
+      <thead><tr><th scope="col">Opcode</th><th scope="col">Command</th><th scope="col">Request and reply</th></tr></thead>
+      <tbody>
+        <tr><td><code>01</code></td><th scope="row">Get info</th><td>Empty request. Reply is UTF-8 text beginning with <code>CarlOSC </code>.</td></tr>
+        <tr><td><code>02</code></td><th scope="row">Get meter</th><td>Empty request. Reply is a meter record.</td></tr>
+        <tr><td><code>03</code></td><th scope="row">Get view</th><td>Empty request. Reply starts with mode <code>u8</code> and flags <code>u8</code>, followed by the mode record, if present.</td></tr>
+        <tr><td><code>05</code></td><th scope="row">Set mode</th><td>Mode <code>u8</code> (0 Meter, 1 Scope, 2 Generator, 3 Impedance after opting in with <code>14</code>).</td></tr>
+        <tr><td><code>06</code></td><th scope="row">Set output</th><td>Generator output <code>u8</code> (0 off, 1 on).</td></tr>
+        <tr><td><code>07</code></td><th scope="row">Set generator</th><td>Generator record.</td></tr>
+        <tr><td><code>08</code></td><th scope="row">Set meter function</th><td>Function index <code>u8</code>.</td></tr>
+        <tr><td><code>09</code></td><th scope="row">Set hold</th><td>Hold state <code>u8</code> (0 run, 1 hold) in Meter or Scope.</td></tr>
+        <tr><td><code>0A</code></td><th scope="row">Set scope</th><td>Timebase in ns/div <code>u32</code>, scale at the probe tip in mV/div <code>u32</code>. Zero leaves that field unchanged.</td></tr>
+        <tr><td><code>0B</code></td><th scope="row">Set trigger</th><td>Mode <code>u8</code>, source <code>u8</code>, edge <code>u8</code>, position percent <code>u8</code>, level in mV <code>i32</code>.</td></tr>
+        <tr><td><code>0C</code></td><th scope="row">Capture action</th><td>Action <code>u8</code> (0 arm single, 1 force).</td></tr>
+        <tr><td><code>0D</code></td><th scope="row">List files</th><td>Cursor <code>u16</code> (0 starts a listing). Success returns status <code>u8</code>, next cursor <code>u16</code> (<code>FFFF</code> ends the list), count <code>u8</code>, and that many file entries.</td></tr>
+        <tr><td><code>0E</code></td><th scope="row">Read file</th><td>ID <code>u32</code>, offset <code>u32</code>, count <code>u16</code> (1–1015 bytes). Success returns status <code>u8</code>, the same ID and offset, and exactly the requested bytes.</td></tr>
+        <tr><td><code>0F</code></td><th scope="row">Calibration snapshot</th><td>Empty request. Success returns status <code>u8</code>, snapshot ID <code>u32</code>, size in bytes <code>u32</code>. Read the UTF-8 JSON via <code>0E</code> until the next snapshot request or disconnect. Status 1 means export is unavailable.</td></tr>
+        <tr><td><code>10</code></td><th scope="row">Diagnostics</th><td>Empty request. Reply is a UTF-8 JSON object with <code>schema: 1</code> and current uptime, CPU clock, meter, scope, display, and DMA counters. A single byte <code>01</code> means unavailable.</td></tr>
+        <tr><td><code>11</code></td><th scope="row">Begin full capture download</th><td>Empty request. Success returns status <code>u8</code> and size <code>u32</code> of a held OSCRAW1 record. Status 1 means no raw record is available.</td></tr>
+        <tr><td><code>12</code></td><th scope="row">Read full capture</th><td>Offset <code>u32</code>, count <code>u16</code> (1–1019 bytes). Success returns status <code>u8</code>, the same offset, and the requested bytes. Read consecutively from offset 0. Status 3 means the checksum is still being prepared. Retry the same block. Status 2 means the request is invalid or the capture changed. A new begin request replaces the transfer.</td></tr>
+        <tr><td><code>13</code></td><th scope="row">Start impedance measurement</th><td>Start Hz, stop Hz (0 for single frequency), reference mΩ (each <code>u32</code>), averages <code>u8</code>, excitation <code>u8</code> (0 DAC sine, 1 PWM square). Frequencies use the 1–2–5 grid from 100 Hz. Reply is 0 accepted or 1 rejected.</td></tr>
+        <tr><td><code>14</code></td><th scope="row">Read impedance</th><td>Empty request opts into view mode 3. Outside Impedance, reply is 0 supported or 1 unavailable. In Impedance, reply starts with status, state, flags (bit 0 running, bit 1 owned by this connection), source (0 CH1, 1 CH2, 2 Auto), run ID <code>u32</code>, and point count <code>u8</code>. Each point has frequency in mHz <code>u32</code>, real and imaginary ohms (each <code>f32</code>), quality <code>u8</code>, and probe calibration applied <code>u8</code>. Quality 8 is valid. Codes 0–7 mean needs hold, needs calibration, measuring, no source tone, too few cycles, alias, clipped, and weak part tone. Codes 9–10 mean no capture and unusable impedance ratio or point capacity.</td></tr>
+        <tr><td><code>15</code></td><th scope="row">Cancel impedance measurement</th><td>Empty request. Cancels the active run started by this connection. Reply is 0 accepted or 1 unavailable.</td></tr>
+        <tr><td><code>16</code></td><th scope="row">Decode held capture</th><td>Record revision, cursor (0 starts a decode), UART baud (each <code>u32</code>), then eight <code>u8</code> fields: protocol (0 UART, 1 I²C, 2 SPI), input or swap (0–1), SPI mode, UART/SPI bits, inverted UART or LSB-first SPI, UART parity, UART stop half-bits, and SPI gap index. Keep the settings unchanged across pages. Success returns status 0, next cursor <code>u32</code> (<code>FFFFFFFF</code> ends the listing), event count <code>u8</code>, and flags <code>u8</code> (bits 0–3 indicate slow sampling, missing input, missing calibration, or required DC coupling). Each 10-byte event contains sample index <code>u32</code>, event kind and flags <code>u8</code>, value and detail <code>u16</code>. Status 1 means unsupported settings or firmware, 2 means the held record changed.</td></tr>
+      </tbody>
+    </table>
+    <p>Commands <code>05</code>–<code>0C</code> reply with one status byte (0 accepted, nonzero rejected). File statuses are 0 OK, 1 storage unavailable, and 2 file changed or missing. File entries contain ID <code>u32</code>, kind <code>u8</code> (0 meter log, 1 screenshot, 2 scope capture), size <code>u32</code>, UTF-8 filename length <code>u8</code>, and the filename bytes. IDs apply to that listing and expire if the file is replaced.</p>
+    <h3>Records</h3>
+    <p><strong>Meter (mode 0).</strong> Reading in SI units <code>f32</code>, function <code>u8</code>, status <code>u8</code> (0 valid, 1 unavailable, 2 overload), flags <code>u8</code> (bit 0 HOLD, bit 1 REL). Functions 0–8 are DC voltage, AC voltage, resistance, continuity, diode, capacitance, DC current, AC current, and temperature (kelvin).</p>
+    <p><strong>Scope (mode 1).</strong> Timebase in ns/div <code>u32</code>, scale in mV/div <code>u32</code>, trigger mode, source, edge, and state (each <code>u8</code>), level in mV <code>i32</code>, position percent <code>u8</code>, then signed 8-bit samples. View flag bit 0 marks HOLD. Bit 1 adds an equal-length CH2 block after CH1. Bit 2 marks a CH2-only record. The first and last samples span ten divisions horizontally, and ±127 codes represent ±4 divisions vertically. A waiting or single-ready view can contain zero samples.</p>
+    <p>Trigger modes 0–2 are Auto, Normal, and Single. Sources 0–1 are CH1 and CH2. Edges 0–1 are rising and falling. Trigger states 0–6 are waiting, free-running, triggered, held, single ready, single complete, and forced.</p>
+    <p><strong>Generator (mode 2).</strong> Frequency in Hz <code>f32</code>, level percent <code>u8</code>, waveform <code>u8</code> (0 sine, 1 square, 2 triangle, 3 ramp). View flag bit 0 marks output on.</p>
+    <p><strong>Impedance (mode 3).</strong> The <code>03</code> reply contains only the mode and a zero flags byte. Read the results with <code>14</code>. State codes 0–11 are idle, requested, settling, capturing, measuring, complete, cancelled, missing inputs, generator jack busy, capture fault, tuning, and generator fault. Poll for the duration of a browser-started measurement. Two seconds without requests stops its excitation.</p>
+    <h3>Full captures and decoder events</h3>
+    <p>A held RAW download contains a 160-byte OSCRAW1 header and chronological signed 8-bit ADC samples. The header includes the capture revision at offset 28 (<code>u32</code>) and sample-clock Hz and ticks per sample at offsets 40 and 44 (<code>u32</code>). Dual-channel sample bytes alternate CH1, CH2. A single-channel file stores one byte per sample. At offsets 152 and 156, the <code>u32</code> CRC-32 fields cover the sample bytes and the first 156 header bytes, respectively.</p>
+    <p>For <code>16</code>, send the revision from that header while the same capture is held. Use the returned cursor unchanged until <code>FFFFFFFF</code>. Input 0 uses RX on CH1 for UART, SDA on CH1 for I²C, or CLK on CH1 for SPI. Input 1 swaps the channels. UART accepts 50–2,000,000 baud, 5–9 data bits, 2–4 stop half-bits, and parity 0–4 (none, even, odd, mark, space). SPI accepts modes 0–3, 4–16 bits, and a gap index 1–19. Gap indices 4, 6, 7, 9, and 10 correspond to 10 µs, 50 µs, 100 µs, 500 µs, and 1 ms.</p>
+    <p>Decoder event kinds 0–9 are UART data, START, repeated START, STOP, address, 10-bit address prefix, I²C data, partial I²C byte, SPI word, and partial SPI word. Event flag bits 0–5 are parity error, framing error, NACK, read direction, timing uncertainty, and partial data. Address values exclude the I²C read/write bit. Sample indices are zero-based. Compute elapsed seconds as sample index multiplied by ticks per sample and divided by sample-clock Hz. Channel math, X–Y and FFT run locally in the browser from the downloaded samples.</p>
+    <h3>Calibration JSON</h3>
+    <p>Schema 1 includes <code>identity</code>, <code>factory.crc16</code>, and the <code>profiles.gain</code> and <code>profiles.zero</code> entries. Each has an <code>active</code> flag and a <code>profile</code> object. An absent profile uses <code>active: false</code> and <code>profile: null</code>. Profiles include <code>schema</code> (1), <code>enabled</code>, <code>factory_crc16</code>, and <code>millivolts_per_division</code>. <code>gain</code> gives multipliers by channel and range. <code>zero_codes</code> gives signed ADC-code corrections by channel, range, and the listed <code>positions</code>. The demo adds <code>simulated: true</code>.</p>
+  </section>
+  <noscript>This app requires JavaScript.</noscript>
+</main>
+<script>
+'use strict';
+// Wire format is documented in the Protocol format section above.
+const version = 1, headerSize = 6, maxPayload = 1024, scopeHeader = 19;
+const fileKinds = ['Meter log', 'Screenshot', 'Scope capture'];
+const maxFileBytes = 16 * 1024 * 1024;
+const fileChunkBytes = maxPayload - 9;
+const rawHeaderBytes = 160, maxRawSize = rawHeaderBytes + 65536 * 2;
+const captureState = Object.freeze({ waiting: 0, auto: 1, triggered: 2, held: 3, ready: 4, single: 5, forced: 6 });
+const captureLabels = ['Waiting for edge', 'Auto · free-running', 'Triggered', 'Held',
+  'Ready to arm', 'Single captured', 'Forced capture'];
+const encoder = new TextEncoder(), decoder = new TextDecoder();
+const modes = [
+  ['DC voltage', 'V'], ['AC voltage', 'V'], ['Resistance', 'Ω'], ['Continuity', 'Ω'],
+  ['Diode', 'V'], ['Capacitance', 'F'], ['DC current', 'A'], ['AC current', 'A'],
+  ['Temperature', 'K']
+];
+const byId = (id) => document.getElementById(id);
+const connect = byId('connect'), demo = byId('demo'), connection = byId('connection');
+const serialConfirm = byId('serial-confirm');
+const serialSupported = !!navigator.serial;
+const modePanels = ['meter-view', 'scope-view', 'generator-view', 'impedance-view'].map(byId);
+const modeButtons = Array.from(document.querySelectorAll('[data-mode]'));
+const filesTab = byId('files-tab'), filesPanel = byId('files-view');
+const fileCategory = byId('file-category'), fileRows = byId('file-rows'), fileStatus = byId('file-status');
+const refreshFiles = byId('refresh-files'), cancelDownload = byId('cancel-download'), fileProgress = byId('file-progress');
+const downloadCalibrationButton = byId('download-calibration');
+const diagnosticsTab = byId('diagnostics-tab'), diagnosticsPanel = byId('diagnostics-view');
+const diagnosticsStatus = byId('diagnostics-status'), refreshDiagnostics = byId('refresh-diagnostics');
+const downloadDiagnostics = byId('download-diagnostics');
+let filesVisible = false, files = null, diagnosticsVisible = false, diagnostics = null;
+const outputButton = byId('generator-output');
+const waves = ['Sine', 'Square', 'Triangle', 'Ramp'];
+const timebases = [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000];
+const verticalScales = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+const meterFunction = byId('meter-function'), scopeTimebase = byId('scope-timebase'), scopeVolts = byId('scope-volts');
+const generatorForm = byId('generator-form'), generatorWave = byId('generator-wave');
+const generatorFrequency = byId('generator-frequency'), generatorLevel = byId('generator-level');
+const meterHold = byId('meter-hold'), scopeHold = byId('scope-hold');
+const recordMeter = byId('record-meter'), exportMeter = byId('export-meter'), exportScope = byId('export-scope');
+const exportFullScope = byId('export-full-scope'), fullScopeStatus = byId('full-scope-status');
+const cancelFullScope = byId('cancel-full-scope'), viewFullScope = byId('view-full-scope');
+const fullScopeNavigation = byId('full-scope-navigation'), fullScopeZoom = byId('full-scope-zoom');
+const fullScopePan = byId('full-scope-pan'), visibleFrameMeasurements = byId('visible-frame-measurements');
+const captureDecode = byId('capture-decode'), decodeForm = byId('decode-form');
+const decodeProtocol = byId('decode-protocol'), decodeInput = byId('decode-input'), decodeBits = byId('decode-bits');
+const decodeStatus = byId('decode-status'), decodeRun = byId('decode-run'), decodeCancel = byId('decode-cancel');
+const decodeResults = byId('decode-results'), decodeFilter = byId('decode-filter'), decodeRows = byId('decode-rows');
+const decodePrevious = byId('decode-previous'), decodeNext = byId('decode-next');
+const decodeNames = ['UART data', 'START', 'Repeated START', 'STOP', 'Address', '10-bit address prefix',
+  'Data', 'Partial byte', 'SPI word', 'Partial word'];
+const captureAnalysis = byId('capture-analysis'), capturePlotMode = byId('capture-plot-mode');
+const captureMath = byId('capture-math'), captureMathExport = byId('capture-math-export');
+const captureCursors = byId('capture-cursors'), captureCursorControls = byId('capture-cursor-controls');
+const captureCursorResult = byId('capture-cursor-result');
+const captureTimeA = byId('capture-time-a'), captureTimeB = byId('capture-time-b');
+const captureLevelA = byId('capture-level-a'), captureLevelB = byId('capture-level-b');
+const captureFftControls = byId('capture-fft-controls'), captureFftResult = byId('capture-fft-result');
+const captureFftSource = byId('capture-fft-source'), captureFftWindow = byId('capture-fft-window');
+const captureFftStart = byId('capture-fft-start'), captureFftStop = byId('capture-fft-stop');
+const captureFftA = byId('capture-fft-marker-a'), captureFftB = byId('capture-fft-marker-b');
+const decodePageSize = 48;
+let decodedCapture = null, decodePage = 0, decodeHighlight = -1;
+const triggerForm = byId('trigger-form'), triggerMode = byId('trigger-mode'), triggerSource = byId('trigger-source');
+const triggerEdge = byId('trigger-edge'), triggerLevel = byId('trigger-level'), triggerPosition = byId('trigger-position');
+const triggerInputs = [triggerMode, triggerSource, triggerEdge, triggerPosition, triggerLevel];
+const armSingle = byId('single-arm'), forceCapture = byId('force-capture');
+const impedanceForm = byId('impedance-form'), impedanceKind = byId('impedance-kind');
+const impedanceStart = byId('impedance-start'), impedanceStop = byId('impedance-stop');
+const impedanceReference = byId('impedance-reference'), impedanceAverage = byId('impedance-average');
+const impedanceRun = byId('impedance-run'), impedanceCancel = byId('impedance-cancel');
+const impedanceOverlay = byId('impedance-overlay'), impedanceClearOverlay = byId('impedance-clear-overlay');
+const impedanceExport = byId('impedance-export'), impedanceStatus = byId('impedance-status');
+const impedanceTones = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000];
+const impedanceStates = ['Ready', 'Starting', 'Settling', 'Capturing', 'Measuring', 'Complete', 'Cancelled',
+  'Both scope inputs are required', 'Generator output in use', 'Capture failed', 'Tuning', 'Generator failed'];
+const impedanceQuality = ['Hold required', 'Calibration required', 'Measuring', 'Source tone too weak',
+  'Too few cycles', 'Aliased', 'Input clipped', 'Part tone too weak', 'Valid', 'No capture', 'Unusable impedance'];
+let impedanceReading = null, impedanceReferenceRun = null, lastImpedanceReply = null;
+const controls = [meterFunction, scopeTimebase, scopeVolts, generatorWave, generatorFrequency, generatorLevel,
+  meterHold, scopeHold, outputButton, byId('apply-generator'), recordMeter, byId('reset-meter-stats'),
+  ...triggerInputs, byId('apply-trigger'), armSingle, forceCapture];
+const meterLog = [];
+let active = null, recording = false, liveView = null, scopeFrame = null;
+let generatorDraft = false, triggerDraft = false, meterStats = null, fullScopeRecord = null;
+
+function timeLabel(ns) {
+  return ns >= 1000000 ? ns / 1000000 + ' ms' : ns >= 1000 ? ns / 1000 + ' µs' : ns + ' ns';
+}
+
+function voltageLabel(mv) {
+  return mv >= 1000 ? mv / 1000 + ' V' : mv + ' mV';
+}
+
+function options(select, values, label) {
+  select.replaceChildren(...values.map((value) => new Option(label(value), value)));
+}
+
+function selectValue(select, value, label) {
+  select.querySelector('[data-current]')?.remove();
+  select.value = String(value);
+  if (select.selectedIndex !== -1) return;
+  const option = new Option(label(value), value, true, true);
+  option.dataset.current = '';
+  select.add(option);
+}
+
+options(meterFunction, modes.map((_, index) => index), (index) => modes[index][0]);
+options(scopeTimebase, timebases, (ns) => timeLabel(ns) + '/div');
+options(scopeVolts, verticalScales, (mv) => voltageLabel(mv) + '/div');
+options(generatorWave, waves.map((_, index) => index), (index) => waves[index]);
+
+function frequencyLabel(hz) {
+  return hz >= 1000 ? Number((hz / 1000).toPrecision(5)) + ' kHz' : Number(hz.toPrecision(5)) + ' Hz';
+}
+
+options(impedanceStart, impedanceTones, frequencyLabel);
+options(impedanceStop, impedanceTones, frequencyLabel);
+options(impedanceAverage, [1, 3, 5, 10, 20, 50, 100], String);
+impedanceStart.value = '1000';
+impedanceStop.value = '100000';
+impedanceAverage.value = '5';
+
+function enableControls(ready) {
+  for (const control of [...modeButtons, ...controls]) control.disabled = !ready;
+  exportScope.disabled = !scopeFrame;
+  exportFullScope.disabled = viewFullScope.disabled = true;
+  filesTab.disabled = !ready;
+  diagnosticsTab.disabled = !ready;
+}
+
+function frame(opcode, payload = new Uint8Array()) {
+  const bytes = new Uint8Array(headerSize + payload.length);
+  bytes.set([0x43, 0x4f, version, opcode]);
+  new DataView(bytes.buffer).setUint16(4, payload.length, true);
+  bytes.set(payload, headerSize);
+  return bytes;
+}
+
+class FrameReader {
+  constructor(onFrame) {
+    this.onFrame = onFrame;
+    this.buffer = new Uint8Array(headerSize + maxPayload);
+    this.used = 0;
+    this.total = headerSize;
+  }
+
+  push(chunk) {
+    for (const byte of chunk) {
+      if (this.used === 0 && byte !== 0x43) continue;
+      if (this.used === 1 && byte !== 0x4f) {
+        this.used = Number(byte === 0x43);
+        continue;
+      }
+      this.buffer[this.used++] = byte;
+      if (this.used === headerSize) {
+        if (this.buffer[2] !== version) throw new Error('Unsupported device protocol version.');
+        const size = new DataView(this.buffer.buffer).getUint16(4, true);
+        if (size > maxPayload) throw new Error('Invalid reply length.');
+        this.total = headerSize + size;
+      }
+      if (this.used === this.total) {
+        const opcode = this.buffer[3];
+        const payload = this.buffer.slice(headerSize, this.total);
+        this.used = 0;
+        this.total = headerSize;
+        this.onFrame(opcode, payload);
+      }
+    }
+  }
+}
+
+class Link {
+  constructor(port) {
+    this.port = port;
+    this.parser = new FrameReader((opcode, payload) => this.receive(opcode, payload));
+  }
+
+  async open() {
+    await this.port.open({ baudRate: 115200 });
+    this.opened = true;
+    this.reader = this.port.readable.getReader();
+    this.writer = this.port.writable.getWriter();
+    this.readTask = this.readLoop();
+  }
+
+  async readLoop() {
+    try {
+      while (!this.closed) {
+        const { value, done } = await this.reader.read();
+        if (done) {
+          if (!this.closed) throw new Error('Serial Debug disconnected.');
+          break;
+        }
+        this.parser.push(value);
+      }
+    } catch (error) {
+      this.error = error;
+      this.pending?.reject(error);
+    }
+  }
+
+  request(opcode, payload) {
+    if (this.closed || this.error || this.pending)
+      return Promise.reject(this.error || new Error('Serial connection unavailable.'));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.error = new Error('No CarlOSC Debug reply.');
+        this.pending?.reject(this.error);
+      }, 1500);
+      const finish = (callback) => (value) => {
+        clearTimeout(timer);
+        this.pending = null;
+        callback(value);
+      };
+      const pending = {
+        opcode: opcode | 0x80, resolve: finish(resolve), reject: finish(reject)
+      };
+      this.pending = pending;
+      this.writer.write(frame(opcode, payload)).catch((error) => {
+        if (this.pending === pending) pending.reject(error);
+      });
+    });
+  }
+
+  receive(opcode, payload) {
+    if (this.pending?.opcode === opcode) this.pending.resolve(payload);
+  }
+
+  close() {
+    return this.closeTask ?? (this.closeTask = this.closePort());
+  }
+
+  async closePort() {
+    this.closed = true;
+    this.pending?.reject(new Error('Disconnected.'));
+    await this.reader?.cancel().catch(() => {});
+    await this.readTask;
+    this.reader?.releaseLock();
+    if (this.writer) {
+      await this.writer.abort().catch(() => {});
+      this.writer.releaseLock();
+    }
+    if (this.opened) await this.port.close();
+  }
+}
+
+function waveSample(shape, cycle) {
+  const phase = cycle - Math.floor(cycle);
+  if (shape === 1) return phase < .5 ? 1 : -1;
+  if (shape === 2) return 1 - 4 * Math.abs(phase - .5);
+  if (shape === 3) return 2 * phase - 1;
+  return Math.sin(phase * Math.PI * 2);
+}
+
+async function sampleFiles() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 240;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#101a18';
+  ctx.fillRect(0, 0, 320, 240);
+  ctx.fillStyle = '#aaf5d9';
+  ctx.font = '18px monospace';
+  ctx.fillText('CARLOSC DEMO', 20, 42);
+  ctx.font = '48px monospace';
+  ctx.fillText('4.096 V', 20, 134);
+  const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  const rows = Array.from({ length: 250 }, (_, i) => i + ',' + (4.096 + Math.sin(i / 11) * .002).toFixed(6));
+  const capture = Array.from({ length: 256 }, (_, i) =>
+    (i * .00002).toFixed(5) + ',' + Math.sin(i * .065).toFixed(6));
+  const entries = [
+    { id: 1, kind: 0, name: 'DEMO-LOG.CSV', bytes: encoder.encode(['seconds,voltage_v', ...rows].join('\n') + '\n') },
+    { id: 3, kind: 2, name: 'DEMO-CAPTURE.CSV', bytes: encoder.encode(['time_s,ch1_v', ...capture].join('\n') + '\n') }
+  ];
+  if (image) entries.splice(1, 0, {
+    id: 2, kind: 1, name: 'DEMO-SCREEN.PNG', bytes: new Uint8Array(await image.arrayBuffer())
+  });
+  return entries;
+}
+
+function demoFileReply(opcode, request, entries) {
+  const status = (value) => Uint8Array.of(value);
+  const metadata = new DataView(request.buffer, request.byteOffset, request.byteLength);
+  if (opcode === 13) {
+    if (request.length !== 2) return status(1);
+    const index = metadata.getUint16(0, true);
+    // Use one entry per page so the demo exercises paginated listing.
+    if (index >= entries.length) return Uint8Array.of(0, 255, 255, 0);
+    const file = entries[index], name = encoder.encode(file.name);
+    const reply = new Uint8Array(14 + name.length);
+    const header = new DataView(reply.buffer);
+    header.setUint16(1, index + 1 < entries.length ? index + 1 : 0xffff, true);
+    reply[3] = 1;
+    header.setUint32(4, file.id, true);
+    reply[8] = file.kind;
+    header.setUint32(9, file.bytes.length, true);
+    reply[13] = name.length;
+    reply.set(name, 14);
+    return reply;
+  }
+  if (request.length !== 10) return status(1);
+  const id = metadata.getUint32(0, true), offset = metadata.getUint32(4, true);
+  const count = metadata.getUint16(8, true), file = entries.find(entry => entry.id === id);
+  if (!file || !count || count > fileChunkBytes || offset + count > file.bytes.length) return status(2);
+  const reply = new Uint8Array(9 + count), header = new DataView(reply.buffer);
+  header.setUint32(1, id, true);
+  header.setUint32(5, offset, true);
+  reply.set(file.bytes.subarray(offset, offset + count), 9);
+  return reply;
+}
+
+function demoCalibration() {
+  const ranges = [20, 40, 50, 100, 200, 500, 1000, 2000, 2500, 5000, 10000];
+  const positions = [20, 40, 60, 80, 100, 120, 140];
+  const profile = { schema: 1, enabled: true, factory_crc16: 0, millivolts_per_division: ranges };
+  const gain = [.998, 1.002].map(factor => ranges.map(() => factor));
+  const zeroCodes = [-.25, .25].map(correction => ranges.map(() => positions.map(() => correction)));
+  const snapshot = {
+    schema: 1,
+    identity: 'CarlOSC Debug Demo',
+    simulated: true,
+    factory: { crc16: 0 },
+    profiles: {
+      gain: { active: true, profile: { ...profile, gain } },
+      zero: { active: true, profile: { ...profile, positions, zero_codes: zeroCodes } }
+    }
+  };
+  return { id: 4, bytes: encoder.encode(JSON.stringify(snapshot, null, 2) + '\n') };
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let i = 0; i < 8; ++i) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (~crc) >>> 0;
+}
+
+function demoRawCapture(preview, timebase, scale, trigger) {
+  const count = 4096, data = new Uint8Array(rawHeaderBytes + count * 2);
+  const metadata = new DataView(data.buffer);
+  data.set(encoder.encode('OSCRAW1'));
+  metadata.setUint16(8, rawHeaderBytes, true);
+  metadata.setUint16(10, 3, true);
+  metadata.setUint32(12, count * 2, true);
+  metadata.setUint32(16, count, true);
+  metadata.setUint32(20, count, true);
+  metadata.setUint32(28, 1, true);
+  metadata.setUint32(40, 1000000000, true);
+  metadata.setUint32(44, Math.max(1, Math.round(timebase * 10 / (count - 1))), true);
+  data[49] = 2;
+  data[50] = 3;
+  for (const channel of [0, 1]) {
+    const offset = 52 + channel * 40;
+    metadata.setUint32(offset, scale, true);
+    metadata.setUint32(offset + 4, 1, true);
+    metadata.setUint32(offset + 8, 1, true);
+    metadata.setFloat64(offset + 12, scale * .004 / 127, true);
+    data[offset + 31] = 1;
+  }
+  metadata.setUint32(132, Math.round((count - 1) * trigger / 100), true);
+  metadata.setUint32(136, timebase, true);
+  const samples = new Int8Array(preview.buffer, preview.byteOffset, preview.byteLength);
+  for (let i = 0; i < count; ++i) {
+    const index = i * 255 / (count - 1), left = Math.floor(index), fraction = index - left;
+    for (const channel of [0, 1]) {
+      const base = channel * 256;
+      const a = samples[base + left], b = samples[base + Math.min(left + 1, 255)];
+      data[rawHeaderBytes + 2 * i + channel] = Math.round(a + fraction * (b - a));
+    }
+  }
+  metadata.setUint32(152, crc32(data.subarray(rawHeaderBytes)), true);
+  metadata.setUint32(156, crc32(data.subarray(0, 156)), true);
+  return data;
+}
+
+function demoPort() {
+  let output, entries, calibration, rawCapture, impedanceDemo;
+  let impedanceDemoId = 0;
+  const startedAt = Date.now();
+  let mode = 0, fn = 0, shape = 0, frequency = 1000, level = 65;
+  let timebase = 500000, scale = 1000, enabled = false;
+  const held = [false, false];
+  let meterSample = 0;
+  let trigger = { mode: 0, source: 0, edge: 0, level: 0, position: 50 };
+  let state = captureState.waiting, armed = false, forced = false, scopeSamples = new Uint8Array();
+  const readings = [4.096, 1.233, 10000, .12, .645, .0000001, .0245, .0082, 296.15];
+  const meterData = () => {
+    if (!held[0]) meterSample = Date.now();
+    const data = new Uint8Array(7);
+    const reading = readings[fn] * (1 + .00012 * Math.sin(meterSample / 850));
+    new DataView(data.buffer).setFloat32(0, reading, true);
+    data.set([fn, 0, Number(held[0])], 4);
+    return data;
+  };
+  const viewData = () => {
+    if (mode === 0) return new Uint8Array([mode, 0, ...meterData()]);
+    if (mode === 3) return Uint8Array.of(3, 0);
+    if (mode === 2) {
+      const data = new Uint8Array(8);
+      data.set([mode, Number(enabled)]);
+      new DataView(data.buffer).setFloat32(2, frequency, true);
+      data.set([level, shape], 6);
+      return data;
+    }
+    const count = 256;
+    const sampleAmplitudes = [2900, 1830];
+    const cycles = timebase * 10 / 2000000;
+    const levelRatio = trigger.level / sampleAmplitudes[trigger.source];
+    const qualifies = Math.abs(levelRatio) < 1;
+    if (trigger.mode === 2 && !armed && !forced) {
+      if (state !== captureState.single) state = captureState.ready;
+    } else if (held[1] && !forced) {
+      state = captureState.held;
+    } else if (forced || qualifies || trigger.mode === 0) {
+      const wasForced = forced;
+      const sinePhase = qualifies ? Math.asin(levelRatio) / (2 * Math.PI) : 0;
+      const edgePhase = trigger.edge ? .5 - sinePhase : sinePhase;
+      const phase = !wasForced && qualifies
+        ? edgePhase - trigger.source * .18 - cycles * trigger.position / 100
+        : Date.now() / 6000;
+      const code = (mv) => Math.max(-127, Math.min(127, Math.round(mv * 127 / (4 * scale))));
+      scopeSamples = new Uint8Array(count * 2);
+      for (let i = 0; i < count; ++i) {
+        const t = cycles * i / (count - 1) + phase;
+        scopeSamples[i] = code(sampleAmplitudes[0] * waveSample(0, t));
+        scopeSamples[count + i] = code(sampleAmplitudes[1] * waveSample(0, t + .18));
+      }
+      forced = false;
+      if (trigger.mode === 2) {
+        armed = false;
+        state = captureState.single;
+      } else {
+        state = wasForced ? captureState.forced : qualifies ? captureState.triggered : captureState.auto;
+      }
+    } else {
+      state = captureState.waiting;
+    }
+    const data = new Uint8Array(scopeHeader + scopeSamples.length);
+    const metadata = new DataView(data.buffer);
+    data.set([mode, Number(held[1]) | 2]);
+    metadata.setUint32(2, timebase, true);
+    metadata.setUint32(6, scale, true);
+    data.set([trigger.mode, trigger.source, trigger.edge, state], 10);
+    metadata.setInt32(14, trigger.level, true);
+    data[18] = trigger.position;
+    data.set(scopeSamples, scopeHeader);
+    return data;
+  };
+  const requests = new FrameReader((opcode, data) => {
+    let payload;
+    if (opcode === 1) payload = encoder.encode('CarlOSC Debug Demo');
+    if (opcode === 2) payload = meterData();
+    if (opcode === 3) payload = viewData();
+    if (opcode >= 5 && opcode <= 12) {
+      let valid = false;
+      if (opcode === 5 && data.length === 1 && data[0] <= 3) {
+        mode = data[0];
+        valid = true;
+      } else if (opcode === 6 && mode === 2 && data.length === 1 && data[0] <= 1) {
+        enabled = !!data[0];
+        valid = true;
+      } else if (opcode === 7 && mode === 2 && data.length === 6) {
+        const nextHz = new DataView(data.buffer, data.byteOffset).getFloat32(0, true);
+        if (Number.isFinite(nextHz) && nextHz >= .000999 && nextHz <= 1000000 && data[4] <= 100 && data[5] < waves.length) {
+          [frequency, level, shape] = [nextHz, data[4], data[5]];
+          valid = true;
+        }
+      } else if (opcode === 8 && mode === 0 && data.length === 1 && data[0] < modes.length && !held[0]) {
+        fn = data[0];
+        valid = true;
+      } else if (opcode === 9 && mode < 2 && data.length === 1 && data[0] <= 1) {
+        held[mode] = !!data[0];
+        valid = true;
+      } else if (opcode === 10 && mode === 1 && data.length === 8) {
+        const next = new DataView(data.buffer, data.byteOffset);
+        const ns = next.getUint32(0, true) || timebase, mv = next.getUint32(4, true) || scale;
+        if (timebases.includes(ns) && verticalScales.includes(mv)) {
+          if (ns !== timebase || mv !== scale) scopeSamples = new Uint8Array();
+          [timebase, scale] = [ns, mv];
+          valid = true;
+        }
+      } else if (opcode === 11 && mode === 1 && data.length === 8) {
+        const nextLevel = new DataView(data.buffer, data.byteOffset).getInt32(4, true);
+        if (data[0] <= 2 && data[1] <= 1 && data[2] <= 1 && data[3] <= 100 && Math.abs(nextLevel) <= 1000000) {
+          if (data[0] !== trigger.mode) {
+            armed = held[1] = false;
+            state = captureState.waiting;
+          }
+          trigger = { mode: data[0], source: data[1], edge: data[2], position: data[3], level: nextLevel };
+          valid = true;
+        }
+      } else if (opcode === 12 && mode === 1 && data.length === 1) {
+        if (data[0] === 0 && trigger.mode === 2) {
+          armed = true;
+          held[1] = false;
+          valid = true;
+        } else if (data[0] === 1) {
+          forced = true;
+          valid = true;
+        }
+      }
+      payload = Uint8Array.of(valid ? 0 : 1);
+    }
+    if (opcode === 13) payload = demoFileReply(opcode, data, entries);
+    if (opcode === 14) payload = demoFileReply(opcode, data, calibration ? [...entries, calibration] : entries);
+    if (opcode === 15) {
+      if (data.length !== 0) {
+        payload = Uint8Array.of(1);
+      } else {
+        calibration = demoCalibration();
+        payload = new Uint8Array(9);
+        const reply = new DataView(payload.buffer);
+        reply.setUint32(1, calibration.id, true);
+        reply.setUint32(5, calibration.bytes.length, true);
+      }
+    }
+    if (opcode === 16 && !data.length) {
+      const elapsed = Date.now() - startedAt;
+      payload = encoder.encode(JSON.stringify({ schema: 1, simulated: true, uptime_ms: elapsed, cpu_hz: 200000000,
+        meter_packets: Math.floor(elapsed / 160), meter_late_packets: 0, scope_records: Math.floor(elapsed / 7),
+        lcd_frames: Math.floor(elapsed / 7), dma_faults: 0, dma_dropped_blocks: 0,
+        adc_timer_hz: 200000000, adc_timer_ticks: 16, adc_record_depth: 4096,
+        generator_faults: 0, boot_display_ms: 240 }));
+    }
+    if (opcode === 0x11 && !data.length) {
+      rawCapture = null;
+      if (mode === 1 && scopeSamples.length && (held[1] || state === captureState.single)) {
+        rawCapture = demoRawCapture(scopeSamples, timebase, scale, trigger.position);
+        payload = new Uint8Array(5);
+        new DataView(payload.buffer).setUint32(1, rawCapture.length, true);
+      } else payload = Uint8Array.of(1);
+    }
+    if (opcode === 0x12 && data.length === 6) {
+      const request = new DataView(data.buffer, data.byteOffset);
+      const offset = request.getUint32(0, true), count = request.getUint16(4, true);
+      if (rawCapture && count > 0 && count <= maxPayload - 5 && offset + count <= rawCapture.length) {
+        payload = new Uint8Array(5 + count);
+        new DataView(payload.buffer).setUint32(1, offset, true);
+        payload.set(rawCapture.subarray(offset, offset + count), 5);
+      } else payload = Uint8Array.of(2);
+    }
+    if (opcode === 0x13 && data.length === 14 && mode === 3) {
+      const request = new DataView(data.buffer, data.byteOffset);
+      const first = request.getUint32(0, true), last = request.getUint32(4, true);
+      const tones = impedanceTones.filter(hz => hz >= first && hz <= (last || first));
+      if (tones.length) {
+        impedanceDemo = { id: ++impedanceDemoId, started: Date.now(), tones, count: 0, cancelled: false };
+        payload = Uint8Array.of(0);
+      } else payload = Uint8Array.of(1);
+    }
+    if (opcode === 0x14 && !data.length) {
+      if (mode !== 3) payload = Uint8Array.of(0);
+      else {
+        const run = impedanceDemo;
+        if (run && !run.cancelled) run.count = Math.min(run.tones.length, Math.floor((Date.now() - run.started) / 225));
+        const count = run?.count ?? 0, running = run && !run.cancelled && count < run.tones.length;
+        payload = new Uint8Array(9 + count * 14);
+        const values = new DataView(payload.buffer);
+        payload.set([0, run ? run.cancelled ? 6 : running ? 4 : 5 : 0, run ? (running ? 3 : 2) : 0, 0]);
+        values.setUint32(4, run?.id ?? 0, true);
+        payload[8] = count;
+        for (let i = 0; i < count; ++i) {
+          const at = 9 + i * 14, hz = run.tones[i];
+          values.setUint32(at, hz * 1000, true);
+          values.setFloat32(at + 4, .08 + hz / 24000, true);
+          values.setFloat32(at + 8, 2 * Math.PI * hz * .0001, true);
+          payload[at + 12] = hz === 2000 && run.tones.length > 1 ? 7 : 8;
+          payload[at + 13] = Number(payload[at + 12] === 8);
+        }
+      }
+    }
+    if (opcode === 0x15 && !data.length && mode === 3) {
+      if (impedanceDemo) impedanceDemo.cancelled = true;
+      payload = Uint8Array.of(impedanceDemo ? 0 : 1);
+    }
+    if (opcode === 0x16 && data.length === 20) {
+      const request = new DataView(data.buffer, data.byteOffset);
+      if (!rawCapture || request.getUint32(0, true) !== 1) payload = Uint8Array.of(2);
+      else {
+        const protocol = data[12];
+        const events = protocol === 1
+          ? [[180, 1], [310, 4, 0x50], [650, 6, 0x10], [900, 2], [1060, 4, 0x50, 8],
+             [1350, 6, 0xa5, 4], [1570, 3]]
+          : [[180, protocol === 0 ? 0 : 8, 0xa5], [625, protocol === 0 ? 0 : 8, 0x10, 2]];
+        payload = new Uint8Array(7 + events.length * 10);
+        const reply = new DataView(payload.buffer);
+        reply.setUint32(1, 0xffffffff, true);
+        payload[5] = events.length;
+        events.forEach(([sample, kind, value = 0, flags = 0], index) => {
+          const at = 7 + index * 10;
+          reply.setUint32(at, sample, true);
+          payload[at + 4] = kind;
+          payload[at + 5] = flags;
+          reply.setUint16(at + 6, value, true);
+        });
+      }
+    }
+    if (!payload) return;
+    const reply = frame(opcode | 0x80, payload);
+    output.enqueue(reply.slice(0, 5));
+    output.enqueue(reply.slice(5));
+  });
+  return {
+    async open() {
+      entries = await sampleFiles();
+      this.readable = new ReadableStream({ start(controller) { output = controller; } });
+      this.writable = new WritableStream({ write(bytes) { requests.push(bytes); } });
+    },
+    async close() {}
+  };
+}
+
+function drawScopeGrid(ctx, width, height) {
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = '#34554e';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 1; i < 10; ++i) { ctx.moveTo(i * width / 10, 0); ctx.lineTo(i * width / 10, height); }
+  for (let i = 1; i < 8; ++i) { ctx.moveTo(0, i * height / 8); ctx.lineTo(width, i * height / 8); }
+  ctx.stroke();
+}
+
+function plot(canvas, traces, muted = false, guides = null, firstChannel = 1) {
+  const ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  drawScopeGrid(ctx, width, height);
+  if (guides) canvas.setAttribute('aria-label', 'Oscilloscope waveforms');
+  if (guides) {
+    const x = guides.position * width / 100;
+    const y = height * (.5 - guides.level / (8 * guides.scale));
+    ctx.strokeStyle = '#ffc572';
+    ctx.setLineDash([9, 7]);
+    ctx.beginPath();
+    ctx.moveTo(x, 0); ctx.lineTo(x, height);
+    if (y >= 0 && y <= height) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const [index, trace] of traces.entries()) {
+    ctx.beginPath();
+    ctx.strokeStyle = muted ? '#648278' : index + firstChannel === 2 ? '#ffcf84' : '#91ebd2';
+    ctx.lineWidth = 3;
+    trace.forEach((sample, i) => {
+      const x = i * width / (trace.length - 1), y = height * (.5 - sample * .5 / 127);
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+  }
+}
+
+function setFullScopeRecord(record) {
+  if (active?.fileJob?.status === decodeStatus) active.fileJob.cancelled = true;
+  fullScopeRecord = record;
+  captureAnalysis.hidden = !record;
+  capturePlotMode.value = 'time';
+  captureMath.checked = captureCursors.checked = false;
+  captureCursorControls.hidden = captureCursorResult.hidden = true;
+  captureFftControls.hidden = captureFftResult.hidden = true;
+  if (record) {
+    captureTimeA.max = captureTimeB.max = String(record.count - 1);
+    captureTimeA.value = String(Math.max(0, record.trigger));
+    captureTimeB.value = String(Math.min(record.count - 1, Number(captureTimeA.value) + Math.floor(record.count / 4)));
+    captureLevelA.value = '0';
+    captureLevelB.value = String(Number((record.peak / 2).toPrecision(4)));
+    captureLevelA.parentElement.firstChild.textContent = record.volts ? 'Level A (V) ' : 'Level A (codes) ';
+    captureLevelB.parentElement.firstChild.textContent = record.volts ? 'Level B (V) ' : 'Level B (codes) ';
+    capturePlotMode.options[1].disabled = record.channels.length !== 2;
+    captureMath.disabled = captureMathExport.disabled = record.channels.length !== 2 || !record.volts;
+    const nyquist = 5e8 / record.period;
+    const signals = record.channels.map((_, lane) => lane);
+    if (!captureMath.disabled) signals.push(2);
+    options(captureFftSource, signals, lane => lane === 2 ? 'CH1 − CH2' : 'CH' + record.channels[lane].number);
+    captureFftWindow.value = 'full';
+    captureFftStart.value = '0';
+    captureFftStop.value = String(nyquist);
+    captureFftA.value = captureFftB.value = '';
+    for (const control of [captureFftStart, captureFftStop, captureFftA, captureFftB]) control.max = String(nyquist);
+  }
+  captureDecode.hidden = !record;
+  captureDecode.open = false;
+  decodedCapture = null;
+  decodePage = 0;
+  decodeHighlight = -1;
+  decodeStatus.textContent = '';
+  renderDecodeTable();
+  visibleFrameMeasurements.hidden = !!record;
+  fullScopeNavigation.hidden = !record;
+  exportScope.hidden = !!record;
+  viewFullScope.setAttribute('aria-pressed', String(!!record));
+  viewFullScope.textContent = record ? 'Back to live view' : 'View full capture';
+  if (!record) return;
+  fullScopeZoom.value = '1';
+  fullScopePan.value = '0';
+  renderFullScopeRecord();
+}
+
+function renderFullScopeRecord() {
+  const record = fullScopeRecord;
+  if (!record) return;
+  const mode = capturePlotMode.value, time = mode === 'time';
+  fullScopeNavigation.hidden = !time;
+  captureMath.disabled = !time || record.channels.length !== 2 || !record.volts;
+  captureCursors.disabled = !time;
+  captureFftControls.hidden = captureFftResult.hidden = mode !== 'fft';
+  const cursors = time && captureCursors.checked;
+  captureCursorControls.hidden = captureCursorResult.hidden = !cursors;
+  if (mode === 'xy') {
+    renderCaptureXY(record);
+    return;
+  }
+  if (mode === 'fft') {
+    renderCaptureFft(record);
+    return;
+  }
+  const count = Math.min(record.count, Math.max(2, Math.ceil(record.count / Number(fullScopeZoom.value))));
+  fullScopePan.max = String(record.count - count);
+  fullScopePan.disabled = count === record.count;
+  const first = Number(fullScopePan.value), last = first + count - 1;
+  const canvas = byId('scope-plot'), ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  drawScopeGrid(ctx, width, height);
+  if (record.trigger >= first && record.trigger <= last) {
+    const x = (record.trigger - first) * (width - 1) / (count - 1);
+    ctx.strokeStyle = '#ffc572';
+    ctx.setLineDash([9, 7]);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (decodeHighlight >= first && decodeHighlight <= last) {
+    const x = (decodeHighlight - first) * (width - 1) / (count - 1);
+    ctx.strokeStyle = '#a9b6fb';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  const math = captureMath.checked && !captureMath.disabled ? captureDifference(record) : null;
+  const peak = Math.max(record.peak, math?.peak ?? 0);
+  const pixelY = value => height / 2 - value * (height - 16) / (2 * peak);
+  const traces = record.channels.map((channel, lane) => ({
+    read: index => captureChannel(record, lane, index),
+    color: channel.number === 2 ? '#ffcf84' : '#91ebd2'
+  }));
+  if (math) traces.push({ read: index => math.values[index], color: '#a9b6fb' });
+  for (const { read: sample, color } of traces) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = count > width ? 1 : 2;
+    ctx.beginPath();
+    if (count > width) {
+      for (let x = 0; x < width; ++x) {
+        const begin = first + Math.floor(x * count / width);
+        const end = first + Math.floor((x + 1) * count / width);
+        let low = sample(begin), high = low;
+        for (let i = begin + 1; i < end; ++i) {
+          const code = sample(i);
+          low = Math.min(low, code);
+          high = Math.max(high, code);
+        }
+        const top = pixelY(high);
+        ctx.moveTo(x + .5, top);
+        ctx.lineTo(x + .5, Math.max(top + 1, pixelY(low)));
+      }
+    } else {
+      ctx.moveTo(0, pixelY(sample(first)));
+      for (let i = first + 1; i <= last; ++i) {
+        ctx.lineTo((i - first) * (width - 1) / (count - 1), pixelY(sample(i)));
+      }
+    }
+    ctx.stroke();
+  }
+  if (cursors) {
+    const a = Number(captureTimeA.value), b = Number(captureTimeB.value);
+    const low = captureLevelA.valueAsNumber, high = captureLevelB.valueAsNumber;
+    ctx.strokeStyle = '#ebace7';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    for (const index of [a, b]) {
+      if (index < first || index > last) continue;
+      const x = (index - first) * (width - 1) / (count - 1);
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+    }
+    for (const value of [low, high]) {
+      const y = pixelY(value);
+      if (!(y >= 0 && y <= height)) continue;
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const deltaTime = timeLabel(Number((Math.abs(b - a) * record.period).toPrecision(6)));
+    const deltaLevel = Number.isFinite(low) && Number.isFinite(high)
+      ? Number(Math.abs(high - low).toPrecision(6)) + (record.volts ? ' V' : ' codes') : '—';
+    captureCursorResult.textContent = 'Δt ' + deltaTime + ' · Δ level ' + deltaLevel;
+  }
+  const elapsed = index => {
+    const ns = (index - Math.max(0, record.trigger)) * record.period;
+    return (ns < 0 ? '−' : '') + timeLabel(Number(Math.abs(ns).toPrecision(4)));
+  };
+  const scale = record.volts ? '±' + voltageLabel(Number((peak * 1000).toPrecision(3))) : 'ADC codes';
+  byId('scope-scale').textContent = (record.demo ? 'Demo capture' : 'Full capture') + ' · ' +
+    record.count.toLocaleString() + ' samples/channel · ' +
+    record.channels.map(channel => 'CH' + channel.number).join(' + ') + ' · ' +
+    scale + ' · ' + elapsed(first) + ' to ' + elapsed(last) + (math ? ' · CH1 − CH2 (lavender)' : '');
+  canvas.setAttribute('aria-label', 'Full capture time-domain waveforms');
+}
+
+function captureChannel(record, lane, index) {
+  const channel = record.channels[lane];
+  return (record.samples[index * record.channels.length + lane] - channel.zero) * channel.gain;
+}
+
+function captureDifference(record) {
+  if (!record.difference) {
+    const values = new Float64Array(record.count);
+    let peak = 0;
+    for (let i = 0; i < record.count; ++i) {
+      values[i] = captureChannel(record, 0, i) - captureChannel(record, 1, i);
+      peak = Math.max(peak, Math.abs(values[i]));
+    }
+    record.difference = { values, peak };
+  }
+  return record.difference;
+}
+
+function renderCaptureXY(record) {
+  const canvas = byId('scope-plot'), ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  drawScopeGrid(ctx, width, height);
+  const x = index => width / 2 + captureChannel(record, 0, index) * (width - 16) / (2 * record.peak);
+  const y = index => height / 2 - captureChannel(record, 1, index) * (height - 16) / (2 * record.peak);
+  ctx.strokeStyle = '#91ebd2';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x(0), y(0));
+  for (let i = 1; i < record.count; ++i) ctx.lineTo(x(i), y(i));
+  ctx.stroke();
+  canvas.setAttribute('aria-label', 'X–Y plot with CH1 horizontal and CH2 vertical');
+  const units = record.volts ? ' V' : ' codes';
+  byId('scope-scale').textContent = 'X–Y · CH1 horizontal · CH2 vertical · ±' +
+    Number(record.peak.toPrecision(4)) + units + ' · ' + record.count.toLocaleString() + ' samples/channel';
+}
+
+function captureSpectrum(read, first, count, sampleHz, reference) {
+  const size = 2 ** Math.ceil(Math.log2(count));
+  const real = new Float64Array(size), imaginary = new Float64Array(size);
+  let windowSum = 0;
+  for (let i = 0; i < count; ++i) {
+    const window = .5 - .5 * Math.cos(2 * Math.PI * i / (count - 1));
+    real[i] = read(first + i) * window;
+    windowSum += window;
+  }
+  for (let i = 1, j = 0; i < size; ++i) {
+    let bit = size >> 1;
+    while (j & bit) { j ^= bit; bit >>= 1; }
+    j ^= bit;
+    if (i < j) [real[i], real[j]] = [real[j], real[i]];
+  }
+  for (let span = 2; span <= size; span *= 2) {
+    const half = span / 2;
+    for (let j = 0; j < half; ++j) {
+      const angle = -2 * Math.PI * j / span;
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      for (let i = j; i < size; i += span) {
+        const k = i + half;
+        const r = real[k] * cosine - imaginary[k] * sine;
+        const q = real[k] * sine + imaginary[k] * cosine;
+        real[k] = real[i] - r;
+        imaginary[k] = imaginary[i] - q;
+        real[i] += r;
+        imaginary[i] += q;
+      }
+    }
+  }
+  const levels = new Float64Array(size / 2 + 1);
+  for (let i = 0; i < levels.length; ++i) {
+    const factor = i === 0 || i === size / 2 ? 1 : Math.SQRT2;
+    levels[i] = 20 * Math.log10(Math.max(1e-12, Math.hypot(real[i], imaginary[i]) * factor / (windowSum * reference)));
+  }
+  return { levels, step: sampleHz / size, resolution: sampleHz / count };
+}
+
+function renderCaptureFft(record) {
+  const canvas = byId('scope-plot'), ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  drawScopeGrid(ctx, width, height);
+  canvas.setAttribute('aria-label', 'FFT magnitude by frequency');
+  const useWindow = captureFftWindow.value === 'visible';
+  const first = useWindow ? Number(fullScopePan.value) : 0;
+  const count = useWindow ? Math.min(record.count - first, Math.max(2, Math.ceil(record.count / Number(fullScopeZoom.value)))) : record.count;
+  if (count < 8) {
+    byId('scope-scale').textContent = 'FFT · ' + count + ' samples';
+    captureFftResult.textContent = 'Zoom out in Time view or use the full capture. FFT needs at least 8 samples.';
+    return;
+  }
+  const source = Number(captureFftSource.value), key = [source, first, count].join(':');
+  if (record.fft?.key !== key) {
+    const read = source === 2 ? index => captureDifference(record).values[index]
+      : index => captureChannel(record, source, index);
+    record.fft = { key, ...captureSpectrum(read, first, count, 1e9 / record.period, record.volts ? 1 : 127 / Math.SQRT2) };
+  }
+  const { levels, step, resolution } = record.fft;
+  const minHz = Math.max(0, captureFftStart.valueAsNumber || 0);
+  const maxHz = Math.min((levels.length - 1) * step, captureFftStop.valueAsNumber || 0);
+  const start = Math.max(0, Math.ceil(minHz / step - 1e-9));
+  const end = Math.min(levels.length - 1, Math.floor(maxHz / step + 1e-9));
+  const units = record.volts ? 'dBV' : 'dBFS';
+  byId('scope-scale').textContent = 'FFT · ' + captureFftSource.selectedOptions[0].textContent + ' · ' +
+    count.toLocaleString() + ' samples · Hann · ' + frequencyLabel(resolution) + ' resolution';
+  if (end <= start) {
+    captureFftResult.textContent = 'Choose a frequency range containing at least two bins.';
+    return;
+  }
+  let peak = start, top = levels[start], bottom = levels[start];
+  for (let i = start + 1; i <= end; ++i) {
+    if (levels[i] > top) { top = levels[i]; peak = i; }
+    bottom = Math.min(bottom, levels[i]);
+  }
+  const plotTop = Math.ceil((top + 4) / 10) * 10;
+  const plotBottom = Math.floor(Math.max(bottom - 4, plotTop - 140) / 10) * 10;
+  const x = bin => 78 + (bin - start) * (width - 96) / (end - start);
+  const y = level => 20 + (plotTop - Math.max(plotBottom, level)) * (height - 51) / (plotTop - plotBottom);
+  ctx.fillStyle = '#b4cbc2';
+  ctx.font = '17px system-ui';
+  ctx.fillText(plotTop + ' ' + units, 8, 24);
+  ctx.fillText(plotBottom + ' ' + units, 8, height - 28);
+  ctx.fillText(frequencyLabel(start * step), 78, height - 8);
+  ctx.textAlign = 'right';
+  ctx.fillText(frequencyLabel(end * step), width - 16, height - 8);
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = '#91ebd2';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x(start), y(levels[start]));
+  for (let i = start + 1; i <= end; ++i) ctx.lineTo(x(i), y(levels[i]));
+  ctx.stroke();
+  ctx.fillStyle = '#ffc572';
+  ctx.beginPath();
+  ctx.arc(x(peak), y(levels[peak]), 5, 0, Math.PI * 2);
+  ctx.fill();
+  const labels = ['Peak ' + frequencyLabel(peak * step) + ' (' + levels[peak].toFixed(1) + ' ' + units + ')'];
+  let markerA, markerB;
+  for (const [name, marker] of [['A', captureFftA], ['B', captureFftB]]) {
+    const bin = Math.round(marker.valueAsNumber / step);
+    if (!Number.isFinite(bin) || bin < start || bin > end) continue;
+    if (name === 'A') markerA = bin; else markerB = bin;
+    ctx.strokeStyle = name === 'A' ? '#a9b6fb' : '#ebace7';
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(x(bin), 20);
+    ctx.lineTo(x(bin), height - 30);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    labels.push(name + ' ' + frequencyLabel(bin * step) + ' (' + levels[bin].toFixed(1) + ' ' + units + ')');
+  }
+  if (markerA !== undefined && markerB !== undefined) labels.push('Δf ' + frequencyLabel(Math.abs(markerB - markerA) * step));
+  captureFftResult.textContent = labels.join(' · ');
+}
+
+for (const control of [captureFftSource, captureFftWindow, captureFftStart, captureFftStop, captureFftA, captureFftB])
+  control.onchange = renderFullScopeRecord;
+
+for (const control of [capturePlotMode, captureMath, captureCursors]) control.onchange = renderFullScopeRecord;
+for (const control of [captureTimeA, captureTimeB, captureLevelA, captureLevelB]) control.oninput = renderFullScopeRecord;
+captureMathExport.onclick = () => {
+  const record = fullScopeRecord;
+  if (!record || !record.volts || record.channels.length !== 2) return;
+  const { values } = captureDifference(record);
+  const rows = ['time_s,ch1_v,ch2_v,ch1_minus_ch2_v'];
+  for (let i = 0; i < record.count; ++i) {
+    rows.push([(i - Math.max(0, record.trigger)) * record.period * 1e-9,
+      captureChannel(record, 0, i), captureChannel(record, 1, i), values[i]].map(value => value.toPrecision(10)).join(','));
+  }
+  downloadCsv(record.demo ? 'demo-channel-math.csv' : 'carlosc-channel-math.csv', rows.join('\n') + '\n');
+};
+
+fullScopeZoom.onchange = () => {
+  const record = fullScopeRecord;
+  if (!record) return;
+  const count = Math.min(record.count, Math.max(2, Math.ceil(record.count / Number(fullScopeZoom.value))));
+  const previousCount = record.count - Number(fullScopePan.max);
+  const center = previousCount === record.count && record.trigger >= 0
+    ? record.trigger : Number(fullScopePan.value) + previousCount / 2;
+  fullScopePan.max = String(record.count - count);
+  fullScopePan.value = String(Math.max(0, Math.min(record.count - count, Math.round(center - count / 2))));
+  renderFullScopeRecord();
+};
+fullScopePan.oninput = renderFullScopeRecord;
+
+function showImpedance(data) {
+  if (data.length === 1 && data[0] === 0) return; // The panel changed between requests.
+  if (data.length < 9 || data[0] || data[1] >= impedanceStates.length || data[3] > 2 ||
+      data.length !== 9 + data[8] * 14) throw new Error('Invalid impedance reply.');
+  if (lastImpedanceReply?.length === data.length && data.every((byte, i) => byte === lastImpedanceReply[i])) return;
+  const fields = new DataView(data.buffer, data.byteOffset);
+  const id = fields.getUint32(4, true), state = data[1], flags = data[2], source = data[3];
+  const points = [];
+  for (let offset = 9; offset < data.length; offset += 14) {
+    const hz = fields.getUint32(offset, true) / 1000, real = fields.getFloat32(offset + 4, true);
+    const imaginary = fields.getFloat32(offset + 8, true), quality = data[offset + 12];
+    if (!hz || !Number.isFinite(real) || !Number.isFinite(imaginary) || quality >= impedanceQuality.length)
+      throw new Error('Invalid impedance point.');
+    points.push({ hz, real, imaginary, quality, calibrated: !!data[offset + 13],
+      microhenries: imaginary > 0 ? imaginary * 1e6 / (2 * Math.PI * hz) : null });
+  }
+  lastImpedanceReply = data;
+  impedanceReading = { id, state, running: !!(flags & 1), owned: !!(flags & 2), source, points };
+  renderImpedance();
+}
+
+function plotImpedance(canvas, caption, series, value) {
+  const { width, height } = canvas, ctx = canvas.getContext('2d');
+  const points = series.flatMap(run => run);
+  const frequencies = points.map(point => point.hz);
+  const values = points.filter(point => point.quality === 8).map(value).filter(v => v !== null);
+  const first = Math.log10(Math.min(...frequencies)), span = Math.log10(Math.max(...frequencies)) - first || 1;
+  const min = Math.min(0, ...values), max = Math.max(0, ...values);
+  const x = hz => 92 + (Math.log10(hz) - first) * (width - 120) / span;
+  const y = v => height - 32 - (v - min) / (max - min || 1) * (height - 66);
+  drawScopeGrid(ctx, width, height);
+  ctx.font = '17px system-ui';
+  ctx.fillStyle = '#b4cbc2';
+  ctx.fillText(caption, 12, 23);
+  ctx.fillText(max.toPrecision(3), 12, 43);
+  ctx.fillText(min.toPrecision(3), 12, height - 29);
+  ctx.fillText(frequencyLabel(Math.min(...frequencies)), 92, height - 8);
+  if (span && Math.min(...frequencies) !== Math.max(...frequencies)) {
+    ctx.textAlign = 'right';
+    ctx.fillText(frequencyLabel(Math.max(...frequencies)), width - 16, height - 8);
+    ctx.textAlign = 'left';
+  }
+  series.forEach((run, index) => {
+    ctx.fillStyle = ctx.strokeStyle = index ? '#ffcf84' : '#91ebd2';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let connected = false;
+    for (const point of run) {
+      const reading = value(point);
+      if (point.quality !== 8 || reading === null) { connected = false; continue; }
+      if (connected) ctx.lineTo(x(point.hz), y(reading)); else ctx.moveTo(x(point.hz), y(reading));
+      connected = true;
+    }
+    ctx.stroke();
+    for (const point of run) {
+      const reading = value(point);
+      if (point.quality !== 8 || reading === null) continue;
+      ctx.beginPath();
+      ctx.arc(x(point.hz), y(reading), 4, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  });
+}
+
+function renderImpedance() {
+  const reading = impedanceReading, points = reading?.points ?? [];
+  impedanceRun.disabled = !!reading?.running;
+  impedanceCancel.disabled = !(reading?.running && reading.owned);
+  impedanceOverlay.disabled = !points.length || !!reading?.running;
+  impedanceClearOverlay.hidden = !impedanceReferenceRun;
+  impedanceExport.disabled = !points.length;
+  impedanceStatus.textContent = (active?.isDemo ? 'Demo · ' : '') + impedanceStates[reading?.state ?? 0] +
+    (points.length ? ' · ' + points.filter(point => point.quality === 8).length + ' valid / ' + points.length : '') +
+    (reading?.id && reading.source < 2 ? ' · source CH' + (reading.source + 1) : '');
+  const table = byId('impedance-table');
+  table.hidden = !points.length;
+  const format = value => Number(value.toPrecision(5)).toString();
+  byId('impedance-rows').replaceChildren(...points.map(point => {
+    const row = document.createElement('tr'), valid = point.quality === 8;
+    const values = [frequencyLabel(point.hz), valid ? format(point.real) + ' Ω' : '—',
+      valid ? format(point.imaginary) + ' Ω' : '—',
+      valid && point.microhenries !== null ? format(point.microhenries) + ' µH' : '—',
+      impedanceQuality[point.quality] + (point.calibrated ? ' · probe calibrated' : '')];
+    for (const value of values) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      row.append(cell);
+    }
+    return row;
+  }));
+  const plots = byId('impedance-plots');
+  plots.hidden = points.length < 2 && !impedanceReferenceRun;
+  if (!plots.hidden) {
+    const series = impedanceReferenceRun ? [points, impedanceReferenceRun] : [points];
+    byId('impedance-plot-label').textContent = impedanceReferenceRun ? 'Current (mint) · reference (amber)' : 'Current sweep';
+    plotImpedance(byId('impedance-esr'), 'ESR (Ω)', series, point => point.real);
+    plotImpedance(byId('impedance-l'), 'Inductance (µH)', series, point => point.microhenries);
+  }
+}
+
+impedanceKind.onchange = () => {
+  const single = impedanceKind.value === 'single';
+  byId('impedance-stop-label').hidden = single;
+  byId('impedance-start-label').textContent = single ? 'Frequency' : 'Start frequency';
+  impedanceRun.textContent = single ? 'Measure' : 'Start sweep';
+};
+impedanceForm.onsubmit = event => {
+  event.preventDefault();
+  const first = Number(impedanceStart.value), stop = impedanceKind.value === 'single' ? 0 : Number(impedanceStop.value);
+  if (stop && stop <= first) {
+    feedback('Stop frequency must be higher than start frequency.');
+    return;
+  }
+  const payload = new Uint8Array(14), view = new DataView(payload.buffer);
+  view.setUint32(0, first, true);
+  view.setUint32(4, stop, true);
+  view.setUint32(8, Math.round(Number(impedanceReference.value) * 1000), true);
+  payload[12] = Number(impedanceAverage.value);
+  payload[13] = Number(byId('impedance-excitation').value);
+  queueAction(0x13, payload);
+};
+impedanceCancel.onclick = () => queueAction(0x15);
+impedanceOverlay.onclick = () => {
+  impedanceReferenceRun = impedanceReading?.points ?? null;
+  renderImpedance();
+};
+impedanceClearOverlay.onclick = () => {
+  impedanceReferenceRun = null;
+  renderImpedance();
+};
+impedanceExport.onclick = () => {
+  if (!impedanceReading?.points.length) return;
+  const rows = [];
+  for (const [run, points] of [['current', impedanceReading.points], ['reference', impedanceReferenceRun ?? []]]) {
+    for (const point of points) {
+      const valid = point.quality === 8;
+      rows.push([run, point.hz, valid ? point.real : '', valid ? point.imaginary : '',
+        valid ? point.microhenries ?? '' : '', impedanceQuality[point.quality], Number(point.calibrated)].join(','));
+    }
+  }
+  downloadCsv(active?.isDemo ? 'demo-impedance.csv' : 'carlosc-impedance.csv',
+    ['run,frequency_hz,esr_ohms,reactance_ohms,inductance_uH,quality,probe_calibrated', ...rows].join('\n') + '\n');
+};
+
+function setDecoderFields() {
+  const protocol = Number(decodeProtocol.value);
+  options(decodeInput, [0, 1], i => [
+    ['RX CH1', 'RX CH2'], ['SDA CH1 · SCL CH2', 'SDA CH2 · SCL CH1'],
+    ['CLK CH1 · DATA CH2', 'CLK CH2 · DATA CH1']
+  ][protocol][i]);
+  for (const id of ['baud', 'parity', 'stop', 'invert']) byId('decode-' + id + '-label').hidden = protocol !== 0;
+  for (const id of ['mode', 'order', 'gap']) byId('decode-spi-' + id + '-label').hidden = protocol !== 2;
+  byId('decode-bits-label').hidden = protocol === 1;
+  const minimum = protocol === 0 ? 5 : 4, maximum = protocol === 0 ? 9 : 16;
+  options(decodeBits, Array.from({ length: maximum - minimum + 1 }, (_, i) => minimum + i), String);
+  decodeBits.value = '8';
+}
+
+function decoderEventLabel(event) {
+  const name = decodeNames[event.kind];
+  return event.kind === 4 || event.kind === 5 ? name + (event.flags & 8 ? ' · Read' : ' · Write') : name;
+}
+
+function decoderEventValue(event) {
+  return [0, 4, 5, 6, 8].includes(event.kind) ? '0x' + event.value.toString(16).toUpperCase().padStart(2, '0') : '';
+}
+
+function decoderEventStatus(event) {
+  const status = [];
+  if ([4, 5, 6].includes(event.kind)) status.push(event.flags & 4 ? 'NACK' : 'ACK');
+  if (event.flags & 1) status.push('Parity error');
+  if (event.flags & 2) status.push('Framing error');
+  if (event.flags & 16) status.push('Timing uncertain');
+  if (event.flags & 32 || event.kind === 7 || event.kind === 9) status.push('Partial');
+  return status.join(' · ');
+}
+
+function jumpToDecoderSample(sample) {
+  const record = fullScopeRecord;
+  if (!record) return;
+  const zoom = Math.min(64, Number(fullScopeZoom.value) < 8 ? 8 : Number(fullScopeZoom.value));
+  fullScopeZoom.value = String(zoom);
+  const count = Math.min(record.count, Math.max(2, Math.ceil(record.count / zoom)));
+  fullScopePan.max = String(record.count - count);
+  fullScopePan.value = String(Math.max(0, Math.min(record.count - count, Math.round(sample - count / 3))));
+  decodeHighlight = sample;
+  capturePlotMode.value = 'time';
+  renderFullScopeRecord();
+}
+
+function renderDecodeTable() {
+  const filter = decodeFilter.value;
+  const events = decodedCapture?.events ?? [];
+  const filtered = events.filter(event => {
+    if (filter === 'nack') return !!(event.flags & 4);
+    if (filter === 'issues') return !!(event.flags & ~8) || event.kind === 7 || event.kind === 9;
+    if (filter === 'address') return event.kind === 4 || event.kind === 5;
+    if (filter === 'data') return [0, 6, 8].includes(event.kind);
+    return true;
+  });
+  decodeResults.hidden = !decodedCapture;
+  const pages = Math.max(1, Math.ceil(filtered.length / decodePageSize));
+  decodePage = Math.min(decodePage, pages - 1);
+  decodePrevious.disabled = decodePage === 0;
+  decodeNext.disabled = decodePage + 1 >= pages;
+  byId('decode-page-label').textContent = filtered.length ? (decodePage + 1) + ' / ' + pages +
+    ' · ' + filtered.length.toLocaleString() + ' events' : 'No matching events';
+  decodeRows.replaceChildren(...filtered.slice(decodePage * decodePageSize, (decodePage + 1) * decodePageSize).map(event => {
+    const row = document.createElement('tr'), timestamp = document.createElement('td');
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.textContent = timeLabel(Number((event.sample * fullScopeRecord.period).toPrecision(6)));
+    jump.onclick = () => jumpToDecoderSample(event.sample);
+    timestamp.append(jump);
+    row.append(timestamp);
+    for (const text of [decoderEventLabel(event), decoderEventValue(event), decoderEventStatus(event)]) {
+      const cell = document.createElement('td');
+      cell.textContent = text;
+      row.append(cell);
+    }
+    return row;
+  }));
+}
+
+async function readDecoderEvents(session, job, record, request) {
+  const events = [], fields = new DataView(request.buffer);
+  let cursor = 0, warnings = 0;
+  while (cursor !== 0xffffffff && !job.cancelled) {
+    fields.setUint32(4, cursor, true);
+    const reply = await session.link.request(0x16, request);
+    if (reply[0] === 2) throw new Error('The held capture changed. Load the current full capture to decode it.');
+    if (reply[0] === 1) throw new Error('Decoder settings or firmware are unsupported.');
+    if (reply.length < 7 || reply[0] !== 0 || reply.length !== 7 + reply[5] * 10)
+      throw new Error('Invalid decoder reply.');
+    const metadata = new DataView(reply.buffer, reply.byteOffset);
+    const next = metadata.getUint32(1, true);
+    if (next <= cursor || (next !== 0xffffffff && !reply[5])) throw new Error('Invalid decoder pagination.');
+    warnings |= reply[6];
+    for (let at = 7; at < reply.length; at += 10) {
+      const sample = metadata.getUint32(at, true), kind = reply[at + 4];
+      if (sample >= record.count || kind >= decodeNames.length) throw new Error('Invalid decoder event.');
+      events.push({ sample, kind, flags: reply[at + 5], value: metadata.getUint16(at + 6, true) });
+    }
+    if (events.length > record.count * 2) throw new Error('Too many events for this capture.');
+    cursor = next;
+    if (cursor !== 0xffffffff) await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  if (job.cancelled || fullScopeRecord !== record) {
+    decodeStatus.textContent = 'Decode cancelled.';
+    return;
+  }
+  const reasons = ['Sample rate too low', 'Required input missing', 'Calibration required', 'DC coupling required'];
+  const messages = reasons.filter((_, bit) => warnings & (1 << bit));
+  const protocol = ['UART', 'I²C', 'SPI'][request[12]];
+  decodedCapture = { events, protocol };
+  decodePage = 0;
+  renderDecodeTable();
+  decodeStatus.textContent = [session.isDemo ? 'Demo events' : protocol, events.length.toLocaleString() + ' events',
+    ...messages].join(' · ');
+}
+
+decodeProtocol.onchange = setDecoderFields;
+setDecoderFields();
+decodeForm.onsubmit = event => {
+  event.preventDefault();
+  const record = fullScopeRecord;
+  if (!record || !active || active.fileJob) return;
+  const request = new Uint8Array(20), fields = new DataView(request.buffer);
+  const protocol = Number(decodeProtocol.value);
+  fields.setUint32(0, record.revision, true);
+  fields.setUint32(8, Number(byId('decode-baud').value), true);
+  request.set([protocol, Number(decodeInput.value), Number(byId('decode-spi-mode').value), Number(decodeBits.value),
+    Number(byId(protocol === 2 ? 'decode-spi-order' : 'decode-invert').value), Number(byId('decode-parity').value),
+    Number(byId('decode-stop').value), Number(byId('decode-spi-gap').value)], 12);
+  enqueueFileJob(async (session, job) => {
+    decodeRun.disabled = true;
+    decodeCancel.hidden = false;
+    try { await readDecoderEvents(session, job, record, request); }
+    finally {
+      decodeRun.disabled = false;
+      decodeCancel.hidden = true;
+    }
+  }, 'Decoding capture…', decodeStatus);
+};
+decodeCancel.onclick = () => {
+  if (active?.fileJob?.status === decodeStatus) active.fileJob.cancelled = true;
+};
+decodeFilter.onchange = () => { decodePage = 0; renderDecodeTable(); };
+decodePrevious.onclick = () => { --decodePage; renderDecodeTable(); };
+decodeNext.onclick = () => { ++decodePage; renderDecodeTable(); };
+byId('decode-export').onclick = () => {
+  if (!decodedCapture || !fullScopeRecord) return;
+  const { events, protocol } = decodedCapture;
+  const rows = events.map(event => [
+    event.sample, (event.sample * fullScopeRecord.period * 1e-9).toPrecision(10),
+    protocol, decoderEventLabel(event), decoderEventValue(event), decoderEventStatus(event)
+  ].join(','));
+  downloadCsv('carlosc-decoder.csv', ['sample,time_s,protocol,event,value,status', ...rows].join('\n') + '\n');
+};
+
+function feedback(text = '') {
+  const message = byId('feedback');
+  message.textContent = text;
+  message.hidden = !text;
+}
+
+function downloadBlob(name, blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadCsv(name, csv) {
+  downloadBlob(name, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+}
+
+function updateLogStatus() {
+  recordMeter.textContent = recording ? 'Stop log' : 'Start new log';
+  if (!recording && !meterLog.length) recordMeter.textContent = 'Start log';
+  exportMeter.disabled = meterLog.length === 0;
+  byId('meter-log-status').textContent = meterLog.length || recording
+    ? (recording ? 'Logging · ' : '') + meterLog.length.toLocaleString() + ' readings' : '';
+}
+
+function logReading(mode, unit, reading, status) {
+  if (!recording) return;
+  meterLog.push([new Date().toISOString(), active.isDemo ? 'demo' : 'device', mode, unit, reading, status]);
+  if (meterLog.length >= 10000) {
+    recording = false;
+    feedback('Log reached 10,000 readings. Download it as CSV.');
+  }
+  updateLogStatus();
+}
+
+function measureTrace(trace, voltsPerCode, sampleSeconds) {
+  let min = 127, max = -128, sum = 0, squares = 0;
+  for (const code of trace) {
+    min = Math.min(min, code);
+    max = Math.max(max, code);
+    sum += code;
+    squares += code * code;
+  }
+  const rising = [], falling = [];
+  const mean = sum / trace.length;
+  if (max - min >= 4) {
+    const middle = (min + max) / 2;
+    for (let i = 1; i < trace.length; ++i) {
+      const previous = trace[i - 1], next = trace[i];
+      const crossings = previous < middle && next >= middle ? rising
+        : previous > middle && next <= middle ? falling : null;
+      if (crossings) crossings.push(i - 1 + (middle - previous) / (next - previous));
+    }
+  }
+  const cycleSamples = rising.length > 1 ? (rising.at(-1) - rising[0]) / (rising.length - 1) : 0;
+  const duty = [];
+  for (let i = 1; i < rising.length && cycleSamples >= 8; ++i) {
+    const fall = falling.find((sample) => sample > rising[i - 1] && sample < rising[i]);
+    if (fall !== undefined) duty.push((fall - rising[i - 1]) / (rising[i] - rising[i - 1]));
+  }
+  return { min: min * voltsPerCode, max: max * voltsPerCode, pp: (max - min) * voltsPerCode,
+    mean: mean * voltsPerCode, rms: Math.sqrt(squares / trace.length) * voltsPerCode,
+    acRms: Math.sqrt(Math.max(0, squares / trace.length - mean * mean)) * voltsPerCode,
+    frequency: cycleSamples >= 8 ? 1 / (cycleSamples * sampleSeconds) : null,
+    duty: duty.length ? 100 * duty.reduce((sum, value) => sum + value, 0) / duty.length : null };
+}
+
+function formatted(value, unit, digits = 4) {
+  return value === null ? '—' : Number(value.toPrecision(digits)) + ' ' + unit;
+}
+
+function showMeasurements(capture) {
+  const body = byId('scope-measurements');
+  if (!capture) {
+    body.replaceChildren();
+    const row = body.insertRow();
+    const cell = row.insertCell();
+    cell.colSpan = 9;
+    cell.textContent = 'Waiting for a capture.';
+    return;
+  }
+  const { traces, voltsPerCode, sampleSeconds, firstChannel } = capture;
+  const rows = traces.map((trace, index) => {
+    const result = measureTrace(trace, voltsPerCode, sampleSeconds);
+    const row = document.createElement('tr');
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = 'CH' + (index + firstChannel);
+    row.append(label);
+    for (const field of ['min', 'max', 'pp', 'mean', 'rms', 'acRms'])
+      row.insertCell().textContent = formatted(result[field], 'V');
+    row.insertCell().textContent = formatted(result.frequency, 'Hz', 3);
+    row.insertCell().textContent = formatted(result.duty, '%', 3);
+    return row;
+  });
+  body.replaceChildren(...rows);
+}
+
+function renderMeterStats() {
+  const stats = meterStats;
+  const values = stats?.count ? [stats.min, stats.max, stats.mean, stats.max - stats.min,
+    stats.count > 1 ? Math.sqrt(Math.max(0, stats.m2 / (stats.count - 1))) : null]
+    : [null, null, null, null, null];
+  ['min', 'max', 'mean', 'span', 'sd'].forEach((name, index) => {
+    byId('meter-' + name).textContent = formatted(values[index], stats?.unit, 6);
+  });
+  byId('meter-count').textContent = (stats?.count ?? 0).toLocaleString();
+  const trend = byId('meter-trend');
+  trend.hidden = (stats?.recent.length ?? 0) < 2;
+  if (!trend.hidden) {
+    const min = Math.min(...stats.recent), max = Math.max(...stats.recent);
+    const span = Math.max(max - min, Math.abs(max) * 1e-5, Number.EPSILON);
+    plot(trend, [stats.recent.map(value => 200 * (value - (min + max) / 2) / span)]);
+  }
+}
+
+function updateMeterStats(key, unit, reading) {
+  if (meterStats?.key !== key) {
+    meterStats = { key, unit, count: 0, mean: 0, m2: 0, min: Infinity, max: -Infinity, recent: [] };
+  }
+  if (reading !== null) {
+    const stats = meterStats;
+    const delta = reading - stats.mean;
+    stats.mean += delta / ++stats.count;
+    stats.m2 += delta * (reading - stats.mean);
+    stats.min = Math.min(stats.min, reading);
+    stats.max = Math.max(stats.max, reading);
+    stats.recent.push(reading);
+    if (stats.recent.length > 120) stats.recent.shift();
+  }
+  renderMeterStats();
+}
+
+function formatFileSize(size) {
+  if (size < 1024) return size + ' B';
+  const factor = size < 1024 ** 2 ? 1024 : 1024 ** 2;
+  return (size / factor).toFixed(1) + (factor === 1024 ? ' KiB' : ' MiB');
+}
+
+function renderFiles() {
+  const busy = !!active?.fileJob;
+  refreshFiles.disabled = busy || !active;
+  downloadCalibrationButton.disabled = busy || !active;
+  fileCategory.disabled = busy;
+  byId('file-log-note').hidden = !recording;
+  for (const mode of modeButtons) mode.disabled = busy || !active;
+  fileRows.replaceChildren();
+  if (!files) return;
+  const category = fileCategory.value;
+  const selected = files.filter(entry => category === 'all' || entry.kind === Number(category));
+  if (!selected.length) {
+    const cell = fileRows.insertRow().insertCell();
+    cell.colSpan = 4;
+    cell.textContent = 'No saved files in this category.';
+    return;
+  }
+  for (const file of selected) {
+    const row = fileRows.insertRow();
+    const filename = row.insertCell();
+    filename.className = 'file-name';
+    filename.textContent = file.name;
+    row.insertCell().textContent = fileKinds[file.kind];
+    const size = row.insertCell();
+    size.className = 'file-size';
+    size.textContent = formatFileSize(file.size);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Download';
+    button.setAttribute('aria-label', 'Download ' + file.name);
+    button.disabled = busy || file.size > maxFileBytes;
+    if (file.size > maxFileBytes) button.title = 'Files over 16 MiB exceed the browser transfer limit.';
+    button.onclick = () => enqueueFileJob((session, job) => downloadFile(session, job, file), 'Downloading ' + file.name + '…');
+    row.insertCell().append(button);
+  }
+}
+
+function renderDiagnostics() {
+  refreshDiagnostics.disabled = !active || !!active.fileJob;
+  downloadDiagnostics.disabled = !diagnostics;
+  const values = byId('diagnostics-values');
+  values.replaceChildren();
+  const rows = [
+    ['Uptime', 'uptime_ms', value => (value / 1000).toFixed(1) + ' s'],
+    ['CPU clock', 'cpu_hz', value => value / 1000000 + ' MHz'],
+    ['First display', 'boot_display_ms', value => value + ' ms'],
+    ['Meter packets', 'meter_packets'], ['Late meter packets', 'meter_late_packets'],
+    ['Scope captures', 'scope_records'], ['LCD frames', 'lcd_frames'],
+    ['DMA faults', 'dma_faults'], ['Dropped DMA blocks', 'dma_dropped_blocks'],
+    ['ADC timer', 'adc_timer_hz', value => value / 1000000 + ' MHz'],
+    ['ADC timer ticks', 'adc_timer_ticks'], ['Scope record depth', 'adc_record_depth'],
+    ['Generator faults', 'generator_faults']
+  ];
+  for (const [label, key, format] of rows) {
+    if (!Number.isFinite(diagnostics?.[key])) continue;
+    const item = document.createElement('div');
+    const name = document.createElement('dt'), value = document.createElement('dd');
+    name.textContent = label;
+    value.textContent = format ? format(diagnostics[key]) : diagnostics[key].toLocaleString();
+    item.append(name, value);
+    values.append(item);
+  }
+}
+
+function requestDiagnostics() {
+  if (!active || active.fileJob) return;
+  diagnosticsStatus.textContent = 'Reading diagnostics…';
+  enqueueFileJob(async session => {
+    const reply = await session.link.request(16);
+    if (reply.length === 1 && reply[0] === 1) throw new Error('Diagnostics unavailable.');
+    const data = JSON.parse(decoder.decode(reply));
+    if (data?.schema !== 1 || !Number.isFinite(data.uptime_ms)) throw new Error('Invalid diagnostics snapshot.');
+    diagnostics = data;
+    diagnosticsStatus.textContent = session.isDemo ? 'Demo · simulated counters' : 'Snapshot updated.';
+  }, 'Reading diagnostics…', diagnosticsStatus);
+}
+
+function attachFileError(reply) {
+  if (!reply.length) throw new Error('Invalid reply from file storage.');
+  if (reply[0] === 1) throw new Error('Saved file storage is unavailable.');
+  if (reply[0] === 2) throw new Error('The file changed or disappeared. Refresh the list.');
+  if (reply[0] !== 0) throw new Error('The device could not read the saved file.');
+}
+
+function decodeFilePage(reply) {
+  attachFileError(reply);
+  if (reply.length < 4) throw new Error('Incomplete file list.');
+  const metadata = new DataView(reply.buffer, reply.byteOffset);
+  const next = metadata.getUint16(1, true), entries = [];
+  let offset = 4;
+  for (let i = 0; i < reply[3]; ++i) {
+    if (offset + 10 > reply.length) throw new Error('Incomplete file entry.');
+    const id = metadata.getUint32(offset, true), kind = reply[offset + 4];
+    const size = metadata.getUint32(offset + 5, true), nameLength = reply[offset + 9];
+    offset += 10;
+    if (offset + nameLength > reply.length || kind >= fileKinds.length) throw new Error('Invalid saved file entry.');
+    const name = decoder.decode(reply.subarray(offset, offset + nameLength));
+    if (!name || name === '.' || name === '..' || /[\x00-\x1f\x7f\/\\]/.test(name))
+      throw new Error('Invalid filename from device.');
+    entries.push({ id, kind, size, name });
+    offset += nameLength;
+  }
+  if (offset !== reply.length) throw new Error('Invalid file list length.');
+  return { next, entries };
+}
+
+async function listFiles(session) {
+  const catalog = [], ids = new Set(), cursors = new Set();
+  let cursor = 0;
+  while (cursor !== 0xffff) {
+    if (cursors.has(cursor) || cursors.size >= 1024) throw new Error('Invalid file list pagination.');
+    cursors.add(cursor);
+    const request = new Uint8Array(2);
+    new DataView(request.buffer).setUint16(0, cursor, true);
+    const { next, entries } = decodeFilePage(await session.link.request(13, request));
+    for (const entry of entries) {
+      if (ids.has(entry.id)) throw new Error('Duplicate file ID returned by device.');
+      ids.add(entry.id);
+      catalog.push(entry);
+      if (catalog.length > 1024) throw new Error('Too many saved files to list.');
+    }
+    cursor = next;
+  }
+  files = catalog.sort((a, b) => a.kind - b.kind || a.name.localeCompare(b.name));
+  fileStatus.textContent = catalog.length ? catalog.length + (catalog.length === 1 ? ' saved file' : ' saved files')
+    : 'No completed files on the device.';
+}
+
+async function downloadFile(session, job, file) {
+  const data = new Uint8Array(file.size);
+  fileProgress.max = Math.max(1, file.size);
+  fileProgress.value = 0;
+  fileProgress.hidden = cancelDownload.hidden = false;
+  for (let offset = 0; offset < file.size;) {
+    if (job.cancelled) break;
+    const count = Math.min(fileChunkBytes, file.size - offset);
+    const request = new Uint8Array(10), args = new DataView(request.buffer);
+    args.setUint32(0, file.id, true);
+    args.setUint32(4, offset, true);
+    args.setUint16(8, count, true);
+    const reply = await session.link.request(14, request);
+    attachFileError(reply);
+    const metadata = new DataView(reply.buffer, reply.byteOffset);
+    if (reply.length !== 9 + count || metadata.getUint32(1, true) !== file.id ||
+        metadata.getUint32(5, true) !== offset) throw new Error('The device returned an unexpected file block.');
+    data.set(reply.subarray(9), offset);
+    offset += count;
+    fileProgress.value = offset;
+    // Let the browser paint progress and handle Cancel between blocks.
+    if (offset < file.size) await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  if (job.cancelled) {
+    fileStatus.textContent = 'Download cancelled.';
+    return;
+  }
+  let mime = /\.png$/i.test(file.name) ? 'image/png' : /\.csv$/i.test(file.name) ?
+    'text/csv;charset=utf-8' : 'application/octet-stream';
+  if (file.calibration) {
+    let snapshot;
+    try {
+      snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data));
+    } catch {
+      throw new Error('The device returned invalid calibration JSON.');
+    }
+    const hasProfile = (kind, table) => {
+      const entry = snapshot?.profiles?.[kind];
+      return typeof entry?.active === 'boolean' &&
+        (Array.isArray(entry.profile?.[table]) || (!entry.active && entry.profile === null));
+    };
+    if (snapshot?.schema !== 1 || !hasProfile('gain', 'gain') || !hasProfile('zero', 'zero_codes'))
+      throw new Error('The device returned an unsupported calibration snapshot.');
+    mime = 'application/json';
+  }
+  downloadBlob(file.name, new Blob([data], { type: mime }));
+  fileStatus.textContent = 'Download ready · ' + file.name;
+}
+
+async function downloadCalibration(session, job) {
+  const reply = await session.link.request(15);
+  if (reply.length === 1 && reply[0] === 1) throw new Error('Calibration export is unavailable.');
+  if (reply.length !== 9 || reply[0] !== 0) throw new Error('Invalid calibration snapshot reply.');
+  const metadata = new DataView(reply.buffer, reply.byteOffset);
+  const id = metadata.getUint32(1, true), size = metadata.getUint32(5, true);
+  if (!size || size > maxFileBytes) throw new Error('Invalid calibration snapshot size.');
+  const name = session.isDemo ? 'carlosc-demo-calibration.json' : 'carlosc-calibration.json';
+  await downloadFile(session, job, { id, size, name, calibration: true });
+}
+
+function enqueueFileJob(run, message, status = fileStatus) {
+  if (!active || active.fileJob) return;
+  active.fileJob = { run, status, cancelled: false };
+  status.textContent = message;
+  renderFiles();
+  renderDiagnostics();
+}
+
+function displayPage(mode) {
+  filesPanel.hidden = !filesVisible;
+  diagnosticsPanel.hidden = !diagnosticsVisible;
+  filesTab.setAttribute('aria-pressed', String(filesVisible));
+  diagnosticsTab.setAttribute('aria-pressed', String(diagnosticsVisible));
+  const instrument = !filesVisible && !diagnosticsVisible;
+  modePanels.forEach((panel, index) => { panel.hidden = !instrument || index !== mode; });
+  modeButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(instrument && index === mode)));
+}
+
+function showView(data) {
+  if (data.length < 2 || data[0] >= modePanels.length) throw new Error('Invalid instrument view.');
+  const [mode, flags] = data;
+  displayPage(mode);
+  if (mode === 0) {
+    showReading(data.subarray(2));
+    return;
+  }
+  const metadata = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (mode === 1) {
+    if (data.length < scopeHeader) throw new Error('Invalid scope reply.');
+    const channels = flags & 2 ? 2 : 1;
+    const firstChannel = channels === 1 && flags & 4 ? 2 : 1;
+    const count = (data.length - scopeHeader) / channels;
+    if (count === 1 || !Number.isInteger(count)) throw new Error('Invalid scope frame.');
+    const traces = count ? Array.from({length: channels}, (_, index) =>
+      new Int8Array(data.buffer, data.byteOffset + scopeHeader + index * count, count)) : [];
+    const time = metadata.getUint32(2, true), scale = metadata.getUint32(6, true);
+    const [triggerModeValue, source, edge, state] = data.subarray(10, 14);
+    const level = metadata.getInt32(14, true), position = data[18];
+    if (!time || !scale || triggerModeValue > 2 || source > 1 || edge > 1 || position > 100 ||
+      state >= captureLabels.length) throw new Error('Invalid scope settings.');
+    if (!fullScopeRecord) byId('scope-scale').textContent = timeLabel(time) + '/div · ' + voltageLabel(scale) + '/div' +
+      (channels === 2 ? ' · CH1 + CH2' : ' · CH' + firstChannel);
+    const badge = byId('scope-state');
+    badge.dataset.state = String(state);
+    badge.textContent = captureLabels[state] +
+      (state === captureState.waiting && count ? ' · previous frame' : '');
+    scopeHold.textContent = flags & 1 ? 'Run' : 'Hold';
+    scopeHold.hidden = triggerModeValue === 2;
+    armSingle.hidden = triggerModeValue !== 2;
+    armSingle.textContent = state === captureState.waiting ? 'Re-arm single' : 'Arm single';
+    liveView = { mode, held: !!(flags & 1), timebase: time, scale };
+    selectValue(scopeTimebase, time, (ns) => timeLabel(ns) + '/div');
+    selectValue(scopeVolts, scale, (mv) => voltageLabel(mv) + '/div');
+    if (!triggerDraft) {
+      [triggerMode.value, triggerSource.value, triggerEdge.value, triggerPosition.value, triggerLevel.value] =
+        [triggerModeValue, source, edge, position, level / 1000].map(String);
+    }
+    scopeFrame = count ? { traces, firstChannel, voltsPerCode: scale * .004 / 127, sampleSeconds: time * 1e-8 / (count - 1),
+      triggerOffset: position / 100, source: active.isDemo ? 'demo' : 'device' } : null;
+    exportScope.disabled = !scopeFrame;
+    exportFullScope.disabled = !fullScopeRecord && (!scopeFrame || !(flags & 1 || state === captureState.single));
+    viewFullScope.disabled = !fullScopeRecord && exportFullScope.disabled;
+    if (!fullScopeRecord) {
+      plot(byId('scope-plot'), traces, state === captureState.waiting, { position, level, scale }, firstChannel);
+      showMeasurements(scopeFrame);
+    }
+    return;
+  }
+  if (mode === 3 && data.length === 2) {
+    liveView = { mode };
+    return;
+  }
+  if (data.length !== 8 || data[7] >= waves.length || data[6] > 100) throw new Error('Invalid generator reply.');
+  const frequency = metadata.getFloat32(2, true);
+  if (!Number.isFinite(frequency) || frequency <= 0) throw new Error('Invalid generator frequency.');
+  const status = byId('generator-status');
+  status.dataset.on = String(!!(flags & 1));
+  status.textContent = flags & 1 ? 'Output on' : 'Output off';
+  outputButton.textContent = flags & 1 ? 'Turn output off' : 'Turn output on';
+  liveView = { mode, output: !!(flags & 1) };
+  if (!generatorDraft) {
+    generatorWave.value = String(data[7]);
+    generatorFrequency.value = String(Number(frequency.toPrecision(7)));
+    generatorLevel.value = String(data[6]);
+  }
+  byId('generator-settings').textContent = waves[data[7]] + ' · ' + new Intl.NumberFormat().format(frequency) + ' Hz · ' + data[6] + '% level';
+  const samples = Array.from({length: 161}, (_, i) => waveSample(data[7], i / 80) * 127 * data[6] / 100);
+  plot(byId('generator-plot'), [samples], !(flags & 1));
+}
+
+function showReading(data) {
+  if (data.length !== 7 || data[4] >= modes.length || data[5] > 2)
+    throw new Error('Invalid meter reply.');
+  const [mode, unit] = modes[data[4]];
+  const reading = new DataView(data.buffer, data.byteOffset, data.byteLength).getFloat32(0, true);
+  const valid = data[5] === 0 && Number.isFinite(reading);
+  liveView = { mode: 0, held: !!(data[6] & 1) };
+  meterFunction.value = String(data[4]);
+  meterHold.textContent = liveView.held ? 'Resume readings' : 'Hold reading';
+  meterFunction.disabled = liveView.held;
+  updateMeterStats(data[4] + ':' + (data[6] & 2), unit, valid && !liveView.held ? reading : null);
+  logReading(mode, unit, valid ? reading : '', valid ? 'valid' : data[5] === 2 ? 'overload' : 'unavailable');
+  byId('function').textContent = mode;
+  const abs = Math.abs(reading);
+  const [multiplier, prefix] = abs >= 1e6 ? [1e-6, 'M'] : abs >= 1e3 ? [1e-3, 'k']
+    : abs > 0 && abs < 1e-6 ? [1e9, 'n'] : abs > 0 && abs < .001 ? [1e6, 'µ']
+    : abs > 0 && abs < 1 ? [1e3, 'm'] : [1, ''];
+  byId('value').textContent = valid ? Number((reading * multiplier).toPrecision(5)).toString() : data[5] === 2 ? 'OL' : '—';
+  byId('unit').textContent = valid ? prefix + unit : '';
+  byId('flags').textContent = [data[6] & 1 ? 'HOLD' : '', data[6] & 2 ? 'REL' : ''].filter(Boolean).join(' · ');
+}
+
+function clearReading() {
+  byId('function').textContent = 'Meter';
+  byId('value').textContent = '—';
+  byId('unit').textContent = '';
+  byId('flags').textContent = '';
+}
+
+async function start(isDemo) {
+  if (active) return;
+  const session = { actions: [], isDemo };
+  meterStats = null;
+  scopeFrame = null;
+  files = null;
+  filesVisible = false;
+  renderMeterStats();
+  active = session;
+  connect.disabled = demo.disabled = true;
+  clearReading();
+  feedback();
+  connection.textContent = isDemo ? 'Starting demo…' : 'Choose your CarlOSC serial port…';
+  let message = 'Disconnected';
+  try {
+    const port = isDemo ? demoPort() : await navigator.serial.requestPort();
+    session.link = new Link(port);
+    await session.link.open();
+    const identity = decoder.decode(await session.link.request(1));
+    if (!identity.startsWith('CarlOSC ')) throw new Error('This port did not identify as CarlOSC.');
+    setFullScopeRecord(null);
+    decodeRun.disabled = false;
+    fullScopeStatus.textContent = 'Hold or complete a Single capture to download the full record.';
+    connection.textContent = isDemo ? 'Demo · simulated readings' : identity;
+    const stop = isDemo ? demo : connect;
+    stop.disabled = false;
+    stop.textContent = isDemo ? 'Stop demo' : 'Disconnect';
+    const impedanceCapability = await session.link.request(0x14);
+    modeButtons[3].hidden = impedanceCapability[0] !== 0;
+    showView(await session.link.request(3));
+    enableControls(true);
+    while (!session.link.closed) {
+      const job = session.fileJob;
+      if (job) {
+        try {
+          await job.run(session, job);
+        } catch (error) {
+          if (session.link.closed || session.link.error) throw error;
+          job.status.textContent = error.message || 'Device request failed.';
+        } finally {
+          session.fileJob = null;
+          fileProgress.hidden = cancelDownload.hidden = true;
+          renderFiles();
+          renderDiagnostics();
+        }
+      }
+      for (const { opcode, payload, confirmed } of session.actions.splice(0)) {
+        const result = await session.link.request(opcode, payload);
+        if (result.length !== 1) throw new Error('Invalid control reply.');
+        if (result[0] === 0) {
+          feedback();
+          confirmed?.();
+        } else {
+          feedback('The device rejected that setting. Check the active mode and supported range.');
+        }
+      }
+      showView(await session.link.request(3));
+      if (liveView?.mode === 3) showImpedance(await session.link.request(0x14));
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+  } catch (error) {
+    if (!session.link?.closed && error.name !== 'NotFoundError') message = error.message || 'Connection failed.';
+  } finally {
+    try {
+      await session.link?.close();
+    } catch {
+      message = 'Reconnect the device to reset its serial connection.';
+    }
+    active = null;
+    liveView = null;
+    generatorDraft = triggerDraft = false;
+    recording = false;
+    updateLogStatus();
+    enableControls(false);
+    filesVisible = false;
+    files = null;
+    diagnosticsVisible = false;
+    diagnostics = null;
+    displayPage(fullScopeRecord ? 1 : 0);
+    renderFiles();
+    renderDiagnostics();
+    connect.disabled = !serialSupported;
+    demo.disabled = false;
+    connect.textContent = 'Connect Serial Debug';
+    demo.textContent = 'Demo';
+    clearReading();
+    modeButtons[3].hidden = true;
+    impedanceReading = impedanceReferenceRun = lastImpedanceReply = null;
+    renderImpedance();
+    if (fullScopeRecord) {
+      viewFullScope.disabled = exportFullScope.disabled = false;
+      viewFullScope.textContent = 'Dismiss capture';
+      decodeRun.disabled = true;
+      decodeStatus.textContent = decodedCapture ? 'Offline capture · decoder results retained'
+        : 'Decoder requires the connected meter holding this capture.';
+      const badge = byId('scope-state');
+      delete badge.dataset.state;
+      badge.textContent = 'Offline capture';
+      fullScopeStatus.textContent = '';
+    } else {
+      setFullScopeRecord(null);
+      fullScopeStatus.textContent = 'Hold or complete a Single capture to download the full record.';
+    }
+    connection.textContent = message;
+  }
+}
+
+function queueAction(opcode, payload, confirmed) {
+  if (active?.actions.length < 16)
+    active.actions.push({ opcode, payload, confirmed });
+}
+
+for (const button of modeButtons) {
+  button.onclick = () => {
+    const mode = Number(button.dataset.mode);
+    filesVisible = false;
+    diagnosticsVisible = false;
+    displayPage(liveView?.mode ?? 0);
+    if (liveView?.mode !== mode) queueAction(5, Uint8Array.of(mode));
+  };
+}
+refreshFiles.onclick = () => {
+  if (!active || active.fileJob) return;
+  files = null;
+  enqueueFileJob(listFiles, 'Reading device files…');
+};
+downloadCalibrationButton.onclick = () => enqueueFileJob(downloadCalibration, 'Reading calibration tables…');
+filesTab.onclick = () => {
+  if (!active) return;
+  filesVisible = true;
+  diagnosticsVisible = false;
+  displayPage(liveView?.mode ?? 0);
+  if (!files && !active.fileJob) refreshFiles.click();
+};
+diagnosticsTab.onclick = () => {
+  if (!active) return;
+  filesVisible = false;
+  diagnosticsVisible = true;
+  displayPage(liveView?.mode ?? 0);
+  requestDiagnostics();
+};
+refreshDiagnostics.onclick = requestDiagnostics;
+downloadDiagnostics.onclick = () => {
+  if (!diagnostics) return;
+  const name = diagnostics.simulated ? 'carlosc-demo-diagnostics.json' : 'carlosc-diagnostics.json';
+  downloadBlob(name, new Blob([JSON.stringify(diagnostics, null, 2) + '\n'], { type: 'application/json' }));
+};
+fileCategory.onchange = renderFiles;
+cancelDownload.onclick = () => {
+  if (active?.fileJob) active.fileJob.cancelled = true;
+};
+outputButton.onclick = () => {
+  if (liveView?.mode === 2) queueAction(6, Uint8Array.of(Number(!liveView.output)));
+};
+generatorForm.oninput = () => { generatorDraft = true; };
+generatorForm.onsubmit = (event) => {
+  event.preventDefault();
+  if (liveView?.mode !== 2) return;
+  const payload = new Uint8Array(6);
+  new DataView(payload.buffer).setFloat32(0, generatorFrequency.valueAsNumber, true);
+  payload.set([generatorLevel.valueAsNumber, Number(generatorWave.value)], 4);
+  const submitted = [generatorFrequency.value, generatorLevel.value, generatorWave.value];
+  queueAction(7, payload, () => {
+    if (submitted.every((value, i) => value === [generatorFrequency.value, generatorLevel.value, generatorWave.value][i]))
+      generatorDraft = false;
+  });
+};
+triggerForm.oninput = () => { triggerDraft = true; };
+triggerForm.onsubmit = (event) => {
+  event.preventDefault();
+  if (liveView?.mode !== 1) return;
+  const submitted = triggerInputs.map(input => input.value);
+  const payload = new Uint8Array(8);
+  payload.set(submitted.slice(0, 4).map(Number));
+  new DataView(payload.buffer).setInt32(4, Math.round(1000 * Number(submitted[4])), true);
+  queueAction(11, payload, () => {
+    if (triggerInputs.every((input, index) => input.value === submitted[index])) triggerDraft = false;
+  });
+};
+armSingle.onclick = () => queueAction(12, Uint8Array.of(0));
+forceCapture.onclick = () => queueAction(12, Uint8Array.of(1));
+byId('reset-meter-stats').onclick = () => {
+  meterStats = null;
+  renderMeterStats();
+};
+meterFunction.onchange = () => queueAction(8, Uint8Array.of(Number(meterFunction.value)));
+meterHold.onclick = scopeHold.onclick = () => {
+  if (liveView && liveView.mode < 2) queueAction(9, Uint8Array.of(Number(!liveView.held)));
+};
+scopeTimebase.onchange = scopeVolts.onchange = (event) => {
+  const payload = new Uint8Array(8);
+  const settings = new DataView(payload.buffer);
+  settings.setUint32(event.target === scopeTimebase ? 0 : 4, Number(event.target.value), true);
+  queueAction(10, payload);
+};
+recordMeter.onclick = () => {
+  if (!recording && meterLog.length && !confirm('Start a new log and clear the readings from the current log?')) return;
+  if (!recording) meterLog.length = 0;
+  recording = !recording;
+  updateLogStatus();
+};
+exportMeter.onclick = () => downloadCsv('carlosc-meter-log.csv',
+  ['timestamp,source,function,unit,value_si,status', ...meterLog.map((row) => row.join(','))].join('\n') + '\n');
+function decodeFullScopeRecord(bytes, metadata, demo) {
+  const format = metadata.getUint16(10, true), count = metadata.getUint32(16, true);
+  const hz = metadata.getUint32(40, true), ticks = metadata.getUint32(44, true);
+  const mask = bytes[50], trigger = bytes[49] & 2 ? metadata.getUint32(132, true) : -1;
+  const channels = [];
+  const volts = [0, 1].every(channel => !(mask & (1 << channel)) || bytes[52 + channel * 40 + 31] === 1);
+  if (format < 3 || format > 4 || count < 2 || !hz || !ticks || mask < 1 || mask > 3 || trigger >= count)
+    throw new Error('Unsupported capture metadata.');
+  for (const channel of [0, 1]) {
+    if (!(mask & (1 << channel))) continue;
+    const offset = 52 + channel * 40;
+    const gain = volts ? metadata.getFloat64(offset + 12, true) *
+      metadata.getUint32(offset + 4, true) / metadata.getUint32(offset + 8, true) : 1;
+    const zero = volts ? metadata.getFloat64(offset + 20, true) : 0;
+    if (!Number.isFinite(gain) || gain <= 0 || !Number.isFinite(zero))
+      throw new Error('Invalid capture calibration.');
+    channels.push({ number: channel + 1, gain, zero });
+  }
+  if (count * channels.length !== bytes.length - rawHeaderBytes) throw new Error('Invalid sample count.');
+  const samples = new Int8Array(bytes.buffer, rawHeaderBytes);
+  let peak = 0;
+  for (const [lane, channel] of channels.entries()) {
+    for (let i = 0; i < count; ++i) {
+      peak = Math.max(peak, Math.abs((samples[i * channels.length + lane] - channel.zero) * channel.gain));
+    }
+  }
+  return { bytes, samples, count, trigger, channels, volts, demo, revision: metadata.getUint32(28, true), period: 1e9 * ticks / hz, peak: peak || 1 };
+}
+
+function saveFullScopeCapture(bytes, demo) {
+  const name = demo ? 'DEMO-FULL-CAPTURE.RAW' : 'CARLOSC-FULL-CAPTURE.RAW';
+  downloadBlob(name, new Blob([bytes], { type: 'application/octet-stream' }));
+  fullScopeStatus.textContent = 'Download ready · ' + name;
+}
+
+function readFullScopeCapture(show) {
+  enqueueFileJob(async (session, job) => {
+    exportFullScope.disabled = viewFullScope.disabled = true;
+    cancelFullScope.hidden = false;
+    try {
+      const reply = await session.link.request(0x11);
+      if (reply.length === 1 && reply[0] === 1) {
+        throw new Error('Full capture unavailable. Hold a raw capture or check that the firmware supports this download.');
+      }
+      if (reply.length !== 5 || reply[0] !== 0) throw new Error('Invalid full capture reply.');
+      const size = new DataView(reply.buffer, reply.byteOffset).getUint32(1, true);
+      if (size <= rawHeaderBytes || size > maxRawSize) throw new Error('Invalid capture size.');
+      const capture = new Uint8Array(size);
+      let offset = 0, preparing = 0;
+      while (offset < size && !job.cancelled) {
+        const count = Math.min(maxPayload - 5, size - offset);
+        const request = new Uint8Array(6), fields = new DataView(request.buffer);
+        fields.setUint32(0, offset, true);
+        fields.setUint16(4, count, true);
+        const block = await session.link.request(0x12, request);
+        if (block.length === 1 && block[0] === 2) throw new Error('The held capture changed. Download it again.');
+        if (block.length === 1 && block[0] === 3 && offset === 0 && preparing++ < 64) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          continue;
+        }
+        if (block.length !== count + 5 || block[0] !== 0 ||
+            new DataView(block.buffer, block.byteOffset).getUint32(1, true) !== offset)
+          throw new Error('Invalid full capture block.');
+        capture.set(block.subarray(5), offset);
+        offset += count;
+        fullScopeStatus.textContent = 'Downloading full capture · ' + Math.floor(offset * 100 / size) + '%';
+        if (offset < size) await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      if (job.cancelled) {
+        fullScopeStatus.textContent = 'Download cancelled.';
+        return;
+      }
+      const metadata = new DataView(capture.buffer);
+      if (decoder.decode(capture.subarray(0, 7)) !== 'OSCRAW1' ||
+          metadata.getUint16(8, true) !== rawHeaderBytes ||
+          metadata.getUint32(12, true) !== size - rawHeaderBytes)
+        throw new Error('Invalid RAW capture header.');
+      if (metadata.getUint32(152, true) !== crc32(capture.subarray(rawHeaderBytes)) ||
+          metadata.getUint32(156, true) !== crc32(capture.subarray(0, 156)))
+        throw new Error('The capture checksum failed. Download it again.');
+      if (show) {
+        setFullScopeRecord(decodeFullScopeRecord(capture, metadata, session.isDemo));
+        fullScopeStatus.textContent = '';
+      } else saveFullScopeCapture(capture, session.isDemo);
+    } finally {
+      exportFullScope.disabled = viewFullScope.disabled = false;
+      cancelFullScope.hidden = true;
+    }
+  }, 'Preparing full capture…', fullScopeStatus);
+}
+
+exportFullScope.onclick = () => {
+  if (fullScopeRecord) saveFullScopeCapture(fullScopeRecord.bytes, fullScopeRecord.demo);
+  else readFullScopeCapture(false);
+};
+
+viewFullScope.onclick = () => {
+  if (fullScopeRecord) {
+    setFullScopeRecord(null);
+    if (!active) {
+      viewFullScope.disabled = exportFullScope.disabled = true;
+      displayPage(0);
+    }
+  } else readFullScopeCapture(true);
+};
+
+cancelFullScope.onclick = () => {
+  if (active?.fileJob?.status === fullScopeStatus) active.fileJob.cancelled = true;
+};
+
+exportScope.onclick = () => {
+  if (!scopeFrame) return;
+  const { traces, firstChannel, voltsPerCode, sampleSeconds, source } = scopeFrame;
+  const csv = ['time_s,source,' + traces.map((_, index) => 'ch' + (index + firstChannel) + '_v').join(',')];
+  traces[0].forEach((_, i) => {
+    csv.push([(i * sampleSeconds).toPrecision(9), source, ...traces.map((trace) => (trace[i] * voltsPerCode).toPrecision(6))].join(','));
+  });
+  downloadCsv('carlosc-scope-visible-frame.csv', csv.join('\n') + '\n');
+};
+enableControls(false);
+updateLogStatus();
+
+connect.onclick = () => {
+  if (active) void active.link?.close().catch(() => {});
+  else serialConfirm.showModal();
+};
+byId('serial-confirm-continue').onclick = () => {
+  serialConfirm.close();
+  void start(false);
+};
+demo.onclick = () => active ? void active.link?.close().catch(() => {}) : void start(true);
+if (!serialSupported) {
+  connect.disabled = true;
+  connection.textContent = 'Serial Debug requires a browser with Web Serial. Demo is available.';
+}
+</script>
+</html>
