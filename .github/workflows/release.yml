@@ -58,10 +58,10 @@ jobs:
           make -j2 firmware-recovery
           python3 tools/ztk.py build/CarlOSC-Recovery-ZT703S.ZTK --compare-bin build/CarlOSC-ZT703S-recovery.bin
           cd build
-          files=(ZOYI-703S-FW-V143.ZTK CarlOSC-ZT703S-standalone.elf CarlOSC-Recovery-ZT703S.ZTK)
+          files=(ZOYI-703S-FW-V143.ZTK CarlOSC-Recovery-ZT703S.ZTK)
           sha256sum "${files[@]}" > SHA256SUMS
 
-      - name: Publish installer, symbols and checksums
+      - name: Publish firmware, Recovery and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -76,6 +76,5 @@ jobs:
           fi
           gh release create "$tag" "${flags[@]}" \
             "build/ZOYI-703S-FW-V143.ZTK#Install CarlOSC — ZOYI-703S-FW-V143.ZTK" \
-            "build/CarlOSC-ZT703S-standalone.elf#Optional developer debugging symbols (.elf)" \
             "build/SHA256SUMS#Optional download checksums (SHA256SUMS)" \
             "build/CarlOSC-Recovery-ZT703S.ZTK#CarlOSC Recovery for ZT703S"
