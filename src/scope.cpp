@@ -553,12 +553,21 @@ bool Scope::rolling() const {
            nanosecondsPerDiv() >= 200000000;
 }
 
+int64_t Scope::spanAtZoom(int zoom) const {
+    if (!periodNs_ || !recordPeriod_.ticks || !recordPeriod_.hz) return 0;
+    // Scale the whole window by the timer ratio, never by a rounded ns/sample.
+    // Split at seconds before multiplying so long timebases also fit in 64 bits.
+    constexpr uint64_t second = 1000000000;
+    const uint64_t ns = nanosecondsPerDiv() * 10 * (zoom < 0 ? -zoom : 1);
+    const uint64_t tail = (ns % second) * recordPeriod_.hz;
+    const uint64_t ticks = ns / second * recordPeriod_.hz + tail / second;
+    const uint64_t scaled = ticks * SampleUnit + ((tail % second) * SampleUnit + second / 2) / second;
+    const uint64_t divisor = uint64_t(recordPeriod_.ticks) * (zoom > 0 ? zoom : 1);
+    return std::clamp<uint64_t>((scaled + divisor / 2) / divisor, SampleUnit, int64_t(INT32_MAX / 4) * SampleUnit);
+}
+
 int Scope::viewSamplesAtZoom(int zoom) const {
-    if (!periodNs_) return 0;
-    const uint64_t duration = nanosecondsPerDiv() * 10;
-    const uint64_t samples = zoom > 0 ? duration / (uint64_t(periodNs_) * unsigned(zoom)) :
-                                        duration * unsigned(-zoom) / periodNs_;
-    return int(std::clamp<uint64_t>(samples, 1, INT32_MAX / 4));
+    return int(spanAtZoom(zoom) / SampleUnit);
 }
 
 int Scope::detailViewSamples() const {
@@ -579,27 +588,74 @@ bool Scope::boundedTimeView(int span) const {
     return span <= int(count_) && (zoomed() || ((autoRecordDepth() || count_ > Capacity) && !centeredTriggerView_));
 }
 
-int Scope::viewStart(int span) const {
-    if (recordOverview_) return 0;
-    if (recordRolling_) {
-        const int rightAligned = int(count_) - span;
-        if (running_ || rightAligned <= 0) return rightAligned;
-        return int(std::clamp<int64_t>(rightAligned + int64_t(pan_) * (span / 10), 0, rightAligned));
+int64_t Scope::triggerPosition() const {
+    const int64_t edge = int64_t(edgeIndex_) * SampleUnit;
+    if (!recordEdgeTrigger_ || edgeIndex_ <= 0 || traceStyle_ != TraceStyle::Vectors) return edge;
+    const int a = sample(edgeIndex_ - 1, recordTriggerChannel_), b = sample(edgeIndex_, recordTriggerChannel_);
+    if (a == b || recordTriggerLevel_ == b || recordTriggerLevel_ < std::min(a, b) ||
+        recordTriggerLevel_ > std::max(a, b)) return edge;
+    // Locate the crossing on the same curve used by drawTrace. At either
+    // end of a record the renderer also falls back to a straight segment.
+    const int before = traceInterpolation_ == TraceInterpolation::Sinc ? 3 : 1;
+    if (traceInterpolation_ != TraceInterpolation::Linear && edgeIndex_ > before && unsigned(edgeIndex_ + before) < count_) {
+        int32_t taps[8];
+        for (int i = 0; i < 2 * before + 2; ++i)
+            taps[i] = sample(edgeIndex_ - 1 - before + i, recordTriggerChannel_);
+        unsigned low = 0, high = TracePhases;
+        while (high - low > 1) {
+            const auto mid = (low + high) / 2;
+            const int value = traceWeighted(taps, traceKernel(traceInterpolation_, mid));
+            if (value == recordTriggerLevel_) return edge - (TracePhases - mid) * SampleUnit / TracePhases;
+            if ((value < recordTriggerLevel_) == (a < b)) low = mid;
+            else high = mid;
+        }
+        return edge - (2 * TracePhases - low - high) * SampleUnit / (2 * TracePhases);
     }
-    int origin = 0;
+    const int distance = std::abs(b - a);
+    return edge - (int64_t(std::abs(b - recordTriggerLevel_)) * SampleUnit + distance / 2) / distance;
+}
+
+Scope::TimeWindow Scope::timeWindow() const {
+    if (recordOverview_) return {0, int64_t(count_) * SampleUnit};
+    const int zoom = timeView() && !recordRolling_ ? zoom_ : 1;
+    auto span = spanAtZoom(zoom);
+    if (zoom < 0 && count_) span = std::min(span, int64_t(count_) * SampleUnit);
+    return {windowStart(span), span};
+}
+
+int Scope::viewStart(int span) const {
+    const auto window = timeWindow();
+    if (span == window.span / SampleUnit) return window.first();
+    return int(windowStart(int64_t(span) * SampleUnit) >> SampleBits);
+}
+
+int64_t Scope::windowStart(int64_t span) const {
+    if (recordOverview_) return 0;
+    const int64_t right = int64_t(count_) * SampleUnit - span;
+    const int whole = int(span / SampleUnit);
+    const auto step = span / 10;
+    // A persisted pan may be much larger than this capture's usable range.
+    constexpr int64_t limit = int64_t(INT32_MAX) * SampleUnit;
+    const auto shift = !pan_ || !step ? 0 : std::clamp<int64_t>(pan_, -(limit / step), limit / step) * step;
+    if (recordRolling_) {
+        if (running_ || right <= 0) return right;
+        return std::clamp(right + shift, int64_t(0), right);
+    }
+    int64_t origin = 0;
     if (lockTrigger_) {
-        const int center = centeredTriggerView_ ? int(spectrumCenterSample()) : triggered() ? edgeIndex_ : int(count_ / 2);
-        const int before = centeredTriggerView_ ? (span - 1) / 2 :
-            triggered() ? int(int64_t(span - 1) * recordPretriggerPermille_ / 1000) : span / 2;
+        const bool sparse = whole < PlotColumns;
+        const int anchor = centeredTriggerView_ ? int(spectrumCenterSample()) : recordAnchor();
+        const int64_t center = triggered() && sparse ? triggerPosition() : int64_t(anchor) * SampleUnit;
+        const int position = centeredTriggerView_ || !triggered() ? 500 : recordPretriggerPermille_;
+        int64_t before = (span * position + 500) / 1000;
+        if (!sparse || (!triggered() && !centeredTriggerView_)) before = before / SampleUnit * SampleUnit;
         origin = center - before;
     }
-    if (boundedTimeView(span)) {
-        const int right = int(count_) - span;
-        const int start = std::clamp(origin, 0, right);
-        return int(std::clamp<int64_t>(start + int64_t(pan_) * std::max(1, span / 10), 0, right));
+    if (right >= 0 && boundedTimeView(whole)) {
+        const auto start = std::clamp(origin, int64_t(0), right);
+        return std::clamp(start + shift, int64_t(0), right);
     }
-    const int step = centeredTriggerView_ ? std::max(1, span / 10) : span / 10;
-    return int(std::clamp<int64_t>(origin + int64_t(pan_) * step, INT32_MIN / 2, INT32_MAX / 2));
+    return std::clamp<int64_t>(origin + shift, int64_t(INT32_MIN / 2) * SampleUnit, int64_t(INT32_MAX / 2) * SampleUnit);
 }
 
 void Scope::movePan(Key key, unsigned repeats) {
@@ -608,25 +664,28 @@ void Scope::movePan(Key key, unsigned repeats) {
     const int direction = (key == Key::Right) != reversePan_ ? 1 : -1;
     // A tap moves one division. A continuous hold doubles the step every eight repeats.
     const int divisions = 1 << std::min(3u, repeats / 8);
-    const int span = viewSamples();
-    const int limit = count_ <= Capacity && zoom_ == 1 ? 10 : std::max(10, int(count_) / std::max(1, span / 10));
+    const auto window = timeWindow();
+    const int span = int(window.span / SampleUnit);
+    const auto step = std::max<int64_t>(1, window.span / 10);
+    const int limit = count_ <= Capacity && zoom_ == 1 ? 10 :
+        std::max(10, int((int64_t(count_) * SampleUnit + step - 1) / step));
     const int right = recordRolling_ ? 0 : limit;
     if (!recordRolling_ && !autoRecordDepth() && zoom_ == 1 && count_ <= Capacity) {
         pan_ = std::clamp(pan_ + direction * divisions, -limit, right);
         return;
     }
     // Stop at the first clamped step so one tap in the other direction moves immediately.
-    int position = viewStart(span);
+    auto position = window.start;
     if (!recordRolling_ && boundedTimeView(span)) {
-        const int end = int(count_) - span;
-        if (!end || (direction < 0 ? position == 0 : position == end)) return;
+        const auto end = int64_t(count_) * SampleUnit - window.span;
+        if (end <= 0 || (direction < 0 ? position == 0 : position == end)) return;
         // A replacement live record may have shortened the range of usable pan positions.
-        if (position == 0 || position == end) centerView(position + span / 2);
+        if (position == 0 || position == end) centerView(int((position + window.span / 2 + SampleUnit / 2) / SampleUnit));
     }
     for (int i = 0; i < divisions; ++i) {
         const int before = pan_;
         pan_ = std::clamp(pan_ + direction, -limit, right);
-        const int next = viewStart(span);
+        const auto next = windowStart(window.span);
         if (next == position) {
             pan_ = before;
             break;
@@ -668,16 +727,17 @@ void Scope::restoreHeldView() {
 
 void Scope::centerView(int center) {
     pan_ = 0;
-    const int span = detailViewSamples(), step = std::max(1, span / 10);
-    const int origin = viewStart(span);
-    const int start = center - span / 2;
-    const int right = int(count_) - span;
-    if (boundedTimeView(span)) {
-        if (!right) return;
-        if (start <= 0) { pan_ = -(origin + step - 1) / step; return; }
-        if (start >= right) { pan_ = (right - origin + step - 1) / step; return; }
+    const auto window = timeWindow();
+    const auto step = std::max<int64_t>(1, window.span / 10);
+    const auto origin = window.start;
+    const auto start = int64_t(center) * SampleUnit - window.span / 2;
+    const auto right = int64_t(count_) * SampleUnit - window.span;
+    if (boundedTimeView(detailViewSamples())) {
+        if (right <= 0) return;
+        if (start < SampleUnit) { pan_ = -int((origin + step - 1) / step); return; }
+        if (start > right - SampleUnit) { pan_ = int((right - origin + step - 1) / step); return; }
     }
-    pan_ = (start - origin) / step;
+    pan_ = int((start - origin) / step);
 }
 
 void Scope::leaveRecordOverview() {
@@ -734,8 +794,8 @@ void Scope::clearReference() {
 }
 
 int64_t Scope::cursorSample(unsigned pixel) const {
-    const int span = viewSamples();
-    return int64_t(viewStart(span)) * PlotColumns + int64_t(pixel) * span;
+    const auto window = timeWindow();
+    return window.start * PlotColumns + pixel * window.span;
 }
 
 void Scope::pinTimeCursors() {
@@ -746,21 +806,28 @@ void Scope::pinTimeCursors() {
 
 int Scope::cursorPosition(unsigned line) const {
     if (line >= 2 || !cursorsPinned_) return cursors_.position[line];
-    const auto fromLeft = cursorSamples_[line] - cursorSample(0);
-    const int span = viewSamples();
-    if (fromLeft < 0 || fromLeft > int64_t(span) * PlotColumns || !span) return -1;
+    const auto window = timeWindow();
+    const auto fromLeft = cursorSamples_[line] - window.start * PlotColumns;
+    const auto span = window.span;
+    if (fromLeft < 0 || fromLeft > span * PlotColumns || !span) return -1;
     return int((fromLeft + span / 2) / span);
 }
 
 uint64_t Scope::cursorDeltaNs() const {
     if (!count_) return 0;
     const uint64_t distance = cursorsPinned_ ? uint64_t(std::abs(cursorSamples_[1] - cursorSamples_[0])) :
-        uint64_t(viewSamples()) * std::abs(cursors_.position[1] - cursors_.position[0]);
-    // Divide before converting to ns so even long records fit in 64 bits.
-    const uint64_t ticks = distance * recordPeriod_.ticks;
+        uint64_t(timeWindow().span) * std::abs(cursors_.position[1] - cursors_.position[0]);
+    return timeDistanceNs(distance);
+}
+
+uint64_t Scope::timeDistanceNs(uint64_t distance) const {
+    if (!recordPeriod_.hz) return 0;
+    constexpr uint64_t unit = PlotColumns * SampleUnit;
+    const uint64_t fraction = distance % unit * recordPeriod_.ticks;
+    const uint64_t ticks = distance / unit * recordPeriod_.ticks + fraction / unit;
     const uint64_t hz = recordPeriod_.hz;
-    const uint64_t ns = (ticks / hz) * 1000000000 + ((ticks % hz) * 1000000000 + hz / 2) / hz;
-    return (ns + PlotColumns / 2) / PlotColumns;
+    const uint64_t tail = (ticks % hz) * 1000000000 + (fraction % unit * 1000000000 + unit / 2) / unit;
+    return ticks / hz * 1000000000 + (tail + hz / 2) / hz;
 }
 
 int Scope::cursorDeltaLevel() const {
@@ -901,8 +968,8 @@ bool Scope::decodeHeldCapture(SerialEvents &events, const SerialSettings &settin
 }
 
 const SerialEvents &Scope::decodedAnnotations() const {
-    const int span = viewSamples(), first = viewStart(span);
-    return decodeWindow(unsigned(std::clamp(first, 0, int(count_))), unsigned(std::clamp(first + span, 0, int(count_))));
+    const auto window = timeWindow();
+    return decodeWindow(unsigned(std::clamp(window.first(), 0, int(count_))), unsigned(std::clamp(window.end(), 0, int(count_))));
 }
 
 const SerialEvents &Scope::decodeWindow(unsigned first, unsigned end, unsigned firstEvent, unsigned uartStart) const {
@@ -3817,6 +3884,7 @@ bool Scope::evaluateAutoSetup(SamplePeriod period) {
 
 #if !defined(__ARM_ARCH_7EM__)
 void Scope::capture(const int16_t *samples, unsigned count, uint32_t periodNs, bool demo) {
+    const SamplePeriod period(periodNs);
     if (!active_ || !running_ || !samples || count < 2 || count > storage_.depth || !periodNs) return;
     std::copy_n(samples, count, storage_.samples[0]);
     pendingAdc_ = false;
@@ -3824,10 +3892,10 @@ void Scope::capture(const int16_t *samples, unsigned count, uint32_t periodNs, b
     recordFromAdc_ = false;
     recordStream_ = adcStreamGeneration_;
     if (centeredTriggerView_ || edgeIndex_ >= 0 || recordRolling_ || recordChannels_ != 1 ||
-        (zoomed() && (periodNs_ != periodNs || (zoom_ < 0 && count_ != count)))) ++layoutRevision_;
+        (zoomed() && (recordPeriod_ != period || (zoom_ < 0 && count_ != count)))) ++layoutRevision_;
     count_ = count;
     periodNs_ = periodNs;
-    recordPeriod_ = SamplePeriod(periodNs);
+    recordPeriod_ = period;
     demo_ = demo;
     counterCaptureMs_ = 0;
     captureMsEpoch_ = 0;
@@ -4249,8 +4317,8 @@ void Scope::publishRecord(uint32_t periodNs, SamplePeriod period, bool demo, int
         appliedAnalogPosition_[0] != recordAnalogPosition_[0] || appliedAnalogPosition_[1] != recordAnalogPosition_[1] ||
         recordRolling_ != rolling || recordInterleaved_ != interleaved || recordInterleaveCalibrated_ != interleaveCalibrated ||
         (edgeIndex_ >= 0) != (edge >= 0) ||
-        (!rolling && zoomed() && (periodNs_ != periodNs || (zoom_ < 0 && count_ != count))) ||
-        (edge >= 0 && (recordPretriggerPermille_ != pretriggerPermille_ || periodNs_ != periodNs)))
+        (!rolling && zoomed() && (recordPeriod_ != period || (zoom_ < 0 && count_ != count))) ||
+        (edge >= 0 && (recordPretriggerPermille_ != pretriggerPermille_ || recordPeriod_ != period)))
         ++layoutRevision_;
     centeredTriggerView_ = false;
     count_ = count;
@@ -4278,6 +4346,8 @@ void Scope::publishRecord(uint32_t periodNs, SamplePeriod period, bool demo, int
     }
     edgeIndex_ = edge;
     recordTriggerChannel_ = uint8_t(triggerChannel_);
+    recordTriggerLevel_ = triggerLevel();
+    recordEdgeTrigger_ = edge >= 0 && trigger_.type == TriggerType::Edge;
     recordPretriggerPermille_ = pretriggerPermille_;
     if (edge >= 0 && !demo && autoSetup_ != AutoSetup::Searching && !sweepRunning()) ++triggerEvents_;
     recordCounters_[0] = recordCounters_[1] = {};

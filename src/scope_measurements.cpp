@@ -1961,10 +1961,9 @@ ScopeReadouts ScopeMeasurementCache::readouts(const Scope &scope, std::optional<
     }
     unsigned first = 0, end = scope.count();
     if (scope.measurementViewport() && scope.timeView() && end) {
-        const int span = scope.viewSamples();
-        const int start = scope.viewStart(span);
-        first = unsigned(std::clamp(start, 0, int(end)));
-        end = unsigned(std::clamp(start + span, int(first), int(end)));
+        const auto window = scope.timeWindow();
+        first = unsigned(std::clamp(window.first(), 0, int(end)));
+        end = unsigned(std::clamp(window.end(), int(first), int(end)));
     }
     if (record_ != scope.recordRevision() || first_ != first || end_ != end) {
         provided_[0] = provided_[1] = 0;

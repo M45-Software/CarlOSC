@@ -4170,20 +4170,28 @@ uint16_t scopeKeyPaper(const PlotOverrides *theme, uint16_t paper) {
     return theme ? theme->get(PlotColor::Panel, paper) : paper;
 }
 
+template<typename T> T roundedScale(T numerator, T denominator) {
+    const T half = std::abs(denominator) / 2;
+    return (numerator + (numerator < 0 ? -half : half)) / denominator;
+}
+
+// Ordinary ADC levels fit the fast multiply. High gain, Math and wide
+// probe ratios can overflow it before the result is clipped to the plot.
+int scalePixels(int value, int pitch, int units) {
+    constexpr int limit = (INT32_MAX / 2) / (Dx * Subpixel);
+    if (value >= -limit && value <= limit) return roundedScale(value * pitch, units);
+    const auto pixels = roundedScale(int64_t(value) * pitch, int64_t(units));
+    return int(std::clamp<int64_t>(pixels, -INT32_MAX / 4, INT32_MAX / 4));
+}
+
 struct VerticalScale {
     int zero, units;
-    int y(int value) const { return std::clamp(zero - value * Dy / units, Y, Bottom); }
-
     template<bool Smooth> int traceY(int value) const {
-        if constexpr (Smooth)
-            return std::clamp((zero - Y) * Subpixel - value * (Dy * Subpixel) / units, 0, Scope::PlotRows * Subpixel);
-        else return y(value) - Y;
+        constexpr int resolution = Smooth ? Subpixel : 1;
+        const int row = (zero - Y) * resolution - scalePixels(value, Dy * resolution, units);
+        return std::clamp(row, 0, Scope::PlotRows * resolution);
     }
-    template<bool Smooth> int wideTraceY(int value) const {
-        constexpr int Resolution = Smooth ? Subpixel : 1;
-        const auto row = (zero - Y) * Resolution - int64_t(value) * (Dy * Resolution) / units;
-        return int(std::clamp<int64_t>(row, 0, Scope::PlotRows * Resolution));
-    }
+    int y(int value) const { return Y + traceY<false>(value); }
 };
 
 int projectionUnits(const Scope &scope, unsigned channel) {
@@ -4209,14 +4217,15 @@ ScopeTriggerMark scopeTriggerMark(const Scope &scope) {
     ScopeTriggerMark mark{};
     if (!scope.showTriggerMarkers() || !scope.triggered() || !scope.timeView() || !scope.plotView() ||
         scope.decoderView() || scope.recordRolling()) return mark;
-    const int span = scope.viewSamples();
-    const int index = scope.edgeIndex(), offset = index - scope.viewStart(span);
-    if (offset < 0 || offset >= span) return mark;
+    const auto window = scope.timeWindow();
+    const auto sample = int64_t(scope.edgeIndex()) * Scope::SampleUnit;
+    const auto position = window.span < ScopeColumns * Scope::SampleUnit ? scope.triggerPosition() : sample;
+    if (position < window.start || position > window.start + window.span) return mark;
     const unsigned channel = scope.recordTriggerChannel();
-    mark.column = int16_t(X + int64_t(offset) * ScopeColumns / span);
+    mark.column = int16_t(X + window.column(position));
     mark.ink = uiInk(triggerColor(scope, channel));
     if (scope.displayedChannels() & (1u << channel))
-        mark.row = int16_t(Y + scopeScale(scope, channel).wideTraceY<false>(scope.sample(unsigned(index), channel)));
+        mark.row = int16_t(Y + scopeScale(scope, channel).traceY<false>(scope.recordTriggerValue()));
     mark.guide = !scope.running() || scope.control() == Scope::Control::Trigger;
     return mark;
 }
@@ -4303,9 +4312,9 @@ struct PlotGrid {
         }
         if (style == GridStyle::Full) {
             for (int i = 1; i < 50; ++i)
-                if (i % 5) columns[i * ScopeColumns / 50] = Ticks;
+                if (i % 5) columns[(i * ScopeColumns + 25) / 50] = Ticks;
             for (int i = 1; i < 40; ++i)
-                if (i % 5) rows[(i * (Scope::PlotRows >> unsigned(split)) / 40) << unsigned(split)] = Ticks;
+                if (i % 5) rows[((i * (Scope::PlotRows >> unsigned(split)) + 20) / 40) << unsigned(split)] = Ticks;
             for (const int delta : {-2, -1, 1, 2}) {
                 columns[5 * Dx + delta] = NearAxis;
                 rows[4 * Dy + delta] = NearAxis;
@@ -4678,7 +4687,7 @@ void rasterXY(XYMask &mask, const Scope &scope, AdcProjection &projection, XYPoi
             projection.multiplier[axis] = gain;
             projection.adcZero[axis] = adcZero;
             for (unsigned code = 0; code < 256; ++code)
-                projection.rows[axis][code] = zero[axis] + record.lookup[axis][code] * span[axis] / units[axis];
+                projection.rows[axis][code] = zero[axis] + scalePixels(record.lookup[axis][code], span[axis], units[axis]);
         }
         rasterPackedXY<Smooth>(mask, record, scope.count(), projection.rows[0], projection.rows[1], points, seenPairs);
         return;
@@ -4689,7 +4698,7 @@ void rasterXY(XYMask &mask, const Scope &scope, AdcProjection &projection, XYPoi
         const auto pair = record ? record.raw(i) : uint16_t(0);
         const auto x = record ? record.lookup[0][pair & 255] : samplesX[i];
         const auto y = record ? record.lookup[1][pair >> 8] : samplesY[i];
-        return XYPoint{zeroX + x * (Dx * Subpixel) / scaleX, zeroY - y * (Dy * Subpixel) / scaleY};
+        return XYPoint{zeroX + scalePixels(x, Dx * Subpixel, scaleX), zeroY - scalePixels(y, Dy * Subpixel, scaleY)};
     };
     if (points) {
         for (unsigned i = 0; i < scope.count(); ++i) xyPoint<Smooth>(mask, point(i));
@@ -5562,11 +5571,13 @@ struct ReferenceWindow { int64_t start = 0, span = 0; };
 
 ReferenceWindow referenceWindow(const Scope &scope) {
     if (scope.decoderView() || !scope.showsReference()) return {};
-    const int span = scope.viewSamples();
-    const int64_t start = int64_t(scope.viewStart(span)) - scope.recordAnchor();
+    const auto window = scope.timeWindow();
+    const int64_t start = window.start - int64_t(scope.recordAnchor()) * Scope::SampleUnit;
+    const int64_t span = window.span;
     const auto &reference = scope.reference();
     if (!(scope.recordPeriod() != reference.period))
-        return {(reference.anchor + start) * ReferenceFraction, span * ReferenceFraction};
+        return {reference.anchor * ReferenceFraction + start * (ReferenceFraction / Scope::SampleUnit),
+                span * (ReferenceFraction / Scope::SampleUnit)};
     const auto periodQ12 = [](SamplePeriod period) -> uint64_t {
         if (!period.hz) return 0;
         const uint64_t ns = uint64_t(period.ticks) * 1000000000;
@@ -5577,7 +5588,7 @@ ReferenceWindow referenceWindow(const Scope &scope) {
     if (!live || !saved) return {};
     const uint64_t limit = (INT64_MAX / 2) / (uint64_t(std::abs(start)) + unsigned(span) + 1);
     const int64_t ratio = int64_t(std::clamp<uint64_t>((live * ReferenceFraction + saved / 2) / saved, 1, limit));
-    return {int64_t(reference.anchor) * ReferenceFraction + start * ratio, span * ratio};
+    return {int64_t(reference.anchor) * ReferenceFraction + start * ratio / Scope::SampleUnit, span * ratio / Scope::SampleUnit};
 }
 
 template<typename Sample>
@@ -5642,7 +5653,7 @@ void drawReferenceSamples(uint16_t *pixels, const Scope &scope, ReferenceWindow 
     const auto projectLevel = [&](int32_t value) {
         if (reference.probe == liveProbe) return scale.traceY<false>(value);
         const int64_t row = int64_t(scale.zero - Y) -
-            int64_t(value) * reference.probe * Dy / (int64_t(scale.units) * liveProbe);
+            roundedScale(int64_t(value) * reference.probe * Dy, int64_t(scale.units) * liveProbe);
         return int(std::clamp<int64_t>(row, 0, Scope::PlotRows));
     };
     const auto project = [&](Sample value) {
@@ -5843,24 +5854,28 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
                const ScopePalette &palette,
                TraceAverage *average, AdcProjection *projection, PeakHold::Pass *peak, unsigned meanMask) {
     const int count = int(scope.count());
-    const int span = scope.viewSamples();
+    const auto window = scope.timeWindow();
+    constexpr int Unit = Scope::SampleUnit, Denominator = ScopeColumns * Unit;
+    const int span = int(window.span / Unit);
     const bool split = scope.decoderSplit();
-    int begin = split ? scope.decoderWaveStart(span) : scope.viewStart(span);
+    int begin = split ? scope.decoderWaveStart(span) : window.first();
+    const auto lengthQ8 = split ? int64_t(span) * Unit : window.span;
     const bool temporal = Average && average;
     const unsigned weight = temporal ? scope.traceAverages() : 1;
     const auto action = temporal ? average->begin(scope, begin, span) : TraceAverage::Action::Seed;
     const bool reuse = action == TraceAverage::Action::Reuse;
-    const int step = span / ScopeColumns, remainder = span % ScopeColumns;
+    const int step = int(lengthQ8 / Denominator), remainder = int(lengthQ8 % Denominator);
     const bool vectors = !Points && scope.traceStyle() == Scope::TraceStyle::Vectors;
     const auto interpolation = scope.traceInterpolation();
-    const bool curved = (vectors || Average) && !step && interpolation != TraceInterpolation::Linear;
+    // Interpolate voltages before clipping or rounding to rows, with either AA setting.
+    const bool reconstruct = (vectors || Average) && !step;
+    const bool curved = reconstruct && interpolation != TraceInterpolation::Linear;
     const int before = interpolation == TraceInterpolation::Sinc ? 3 : 1;
     VerticalScale scale[3]{scopeScale(scope, 0), scopeScale(scope, 1), {}};
     // With one or two samples per column, both channels can share the packed loads.
     const bool pairs = !Average && !Points && step == 1;
     const bool shortPacked = !Points && step >= 2 && step < 16;
-    // A sparse linear trace can project the ADC codes directly, even between samples.
-    const bool sparsePacked = !Average && !Points && !step && !curved;
+    const bool sparsePacked = !Average && !Points && !step && !reconstruct;
     auto packed = scope.packedRecord();
     const bool direct = !Math && packed && (pairs || sparsePacked);
     const int32_t *samples[] = {packed || reuse ? nullptr : scope.channelSamples(0),
@@ -5869,7 +5884,7 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
     if constexpr (Math) {
         if (!reuse) {
             const auto first = unsigned(std::max(0, begin));
-            const auto end = unsigned(std::clamp(int64_t(begin) + span, int64_t(0), int64_t(count)));
+            const auto end = unsigned(std::clamp(window.end(), 0, count));
             math = scope.mathSamples(first, end);
         }
         scale[Scope::MathTrace] = scopeScale(scope, Scope::MathTrace);
@@ -5890,7 +5905,7 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
             }
         }
     }
-    const bool projected = !Average && !Math && !curved && projection && packed;
+    const bool projected = !Average && !Math && !reconstruct && projection && packed;
     if (projected) {
         static_assert(Scope::PlotRows * Subpixel <= AdcProjection::RowMask);
         for (unsigned ch = firstChannel; ch < channels; ++ch) {
@@ -5917,17 +5932,14 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
         }
         packed.lookup = projection->rows;
     }
-    const bool wideMath = Math && scale[Scope::MathTrace].units != scope.unitsPerDiv(Scope::MathTrace);
     const auto project = [&](unsigned channel, int value) {
         if constexpr (!Average && !Math)
             if (projected) return value & int(AdcProjection::RowMask);
-        if constexpr (Math)
-            if (channel == Scope::MathTrace && wideMath) return scale[channel].template wideTraceY<Smooth>(value);
         return scale[channel].template traceY<Smooth>(value) >> unsigned(split);
     };
-    int carry = 0, previous[3]{-1, -1, -1};
-    int sampleY[3]{}, sampleRise[3]{};
-    const bool cacheInterval = Average && packed && !step && !curved && !reuse;
+    int carry = split ? 0 : int(window.start - int64_t(begin) * Unit) * ScopeColumns;
+    int previous[3]{-1, -1, -1};
+    const bool cacheInterval = packed && reconstruct && !curved && !reuse;
     int interval = -1, intervalLevel[3]{}, intervalNext[3]{};
     int kernelStart = -1;
     int32_t kernelSamples[3][8];
@@ -5942,8 +5954,8 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
         const int first = std::max(begin, 0);
         int next = begin + step;
         carry += remainder;
-        if (carry >= ScopeColumns) {
-            carry -= ScopeColumns;
+        if (carry >= Denominator) {
+            carry -= Denominator;
             ++next;
         }
         const int last = std::min(std::max(begin + 1, next), count);
@@ -5961,7 +5973,7 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
                     if (sumChannels & (1u << ch)) rawSums[ch] = sums[ch];
             }
         }
-        if (packed && peakChannels && !Points && !direct && !curved && (!Math || step) && first < last) {
+        if (packed && peakChannels && !Points && !direct && !reconstruct && (!Math || step) && first < last) {
             if (shortPacked) {
 #if defined(__ARM_FEATURE_DSP) && defined(__ARMEL__)
                 if (step >= 8) shortAdcBounds<true>(packed, peakChannels, unsigned(first), unsigned(last), rawBounds);
@@ -5972,9 +5984,8 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
         }
         const auto firstPair = direct && first < last ? packed.raw(unsigned(first)) : uint16_t(0);
         const auto tailPair = direct && last - first == 2 ? packed.raw(unsigned(last - 1)) : firstPair;
-        uint16_t followingPair = 0;
         TraceKernel kernel{};
-        const unsigned fraction = curved ? unsigned((phase * TracePhases + ScopeColumns / 2) / ScopeColumns) : 0;
+        const unsigned fraction = curved ? unsigned((phase * TracePhases + Denominator / 2) / Denominator) : 0;
         if (!reuse && fraction && fraction < TracePhases && first >= before && first + before + 1 < count)
             kernel = traceKernel(interpolation, fraction);
         // Adjacent columns within one sample interval use different weights
@@ -6018,12 +6029,14 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
                 if (phase && first + 1 < count) {
                     const auto following = cacheInterval ? intervalNext[ch] : sample(ch, first + 1);
                     const auto delta = int64_t(following) - value;
-                    return int(int64_t(value) + (curved ? delta * fraction / TracePhases : delta * phase / ScopeColumns));
+                    const int64_t weight = curved ? int(fraction) : phase;
+                    const int64_t divisor = curved ? int(TracePhases) : Denominator;
+                    return int(roundedScale(int64_t(value) * divisor + delta * weight, divisor));
                 }
                 return value;
             };
             const bool mean = Average && (meanMask & (1u << ch));
-            if (mean || curved) {
+            if (mean || reconstruct) {
                 int64_t sum = 0;
                 unsigned length = 1;
                 if (!reuse) {
@@ -6057,32 +6070,6 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
                 spans[ch] = row | (row << (Smooth ? 16 : 8));
                 continue;
             }
-            if constexpr (Smooth) {
-                if (vectors && !step) {
-                    // Project successive samples once, then advance through their interval at pixel spacing.
-                    if (x == 0 || phase < remainder) {
-                        if (packed && !Math) {
-                            if (ch == firstChannel)
-                                followingPair = first + 1 < count ? packed.raw(unsigned(first + 1)) : firstPair;
-                            const auto *lookup = packed.lookup[ch];
-                            const unsigned shift = ch * 8;
-                            sampleY[ch] = project(ch, lookup[uint8_t(firstPair >> shift)]);
-                            sampleRise[ch] = project(ch, lookup[uint8_t(followingPair >> shift)]) - sampleY[ch];
-                        } else {
-                            sampleY[ch] = project(ch, sample(ch, first));
-                            sampleRise[ch] = first + 1 < count ?
-                                project(ch, sample(ch, first + 1)) - sampleY[ch] : 0;
-                        }
-                    }
-                    const int row = sampleY[ch] + sampleRise[ch] * phase / ScopeColumns;
-                    int join = previous[ch];
-                    // A fractional edge covers adjacent rows. Fill the gap only on steeper segments.
-                    if (join < 0 || std::abs(join - row) <= Subpixel) join = row;
-                    previous[ch] = row;
-                    spans[ch] = unsigned(std::min(row, join)) | (unsigned(std::max(row, join)) << 16);
-                    continue;
-                }
-            }
             if (direct) {
                 const auto *lookup = packed.lookup[ch];
                 const unsigned shift = ch * 8;
@@ -6095,8 +6082,7 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
                     tailRow = varying ? project(ch, b) : row;
                 } else {
                     // Several screen columns can share one ADC sample at fast timebases.
-                    if (x == 0 || phase < remainder) sampleY[ch] = project(ch, lookup[uint8_t(firstPair >> shift)]);
-                    row = tailRow = sampleY[ch];
+                    row = tailRow = project(ch, lookup[uint8_t(firstPair >> shift)]);
                 }
                 int top = std::min(row, tailRow), bottom = std::max(row, tailRow);
                 if (vectors && previous[ch] >= 0 && (!Smooth || varying || std::abs(previous[ch] - top) > Subpixel)) {
@@ -6146,13 +6132,13 @@ void drawTrace(uint16_t *pixels, const Scope &scope, TraceColumn *trace, bool in
         // At eight pixels per sample the connecting curve can hide how little
         // data is present. Keep the dots in the trace cache for clean erasure.
         if constexpr (!Points && !Average) {
-            if (vectors && !split && span <= ScopeColumns / 8 && first < last) {
-                const bool following = phase > ScopeColumns / 2;
-                const int distance = following ? ScopeColumns - phase : phase;
+            if (vectors && !split && lengthQ8 <= Denominator / 8 && first < last) {
+                const bool following = phase > Denominator / 2;
+                const int distance = following ? Denominator - phase : phase;
                 const int index = first + int(following);
-                if (2 * distance < 3 * span && index < count && (!following || x + 1 < ScopeColumns)) {
+                if (2 * distance < 3 * lengthQ8 && index < count && (!following || x + 1 < ScopeColumns)) {
                     constexpr int unit = Smooth ? Subpixel : 1, shift = Smooth ? 16 : 8;
-                    const int radius = (2 * distance < span ? 2 : 1) * unit;
+                    const int radius = (2 * distance < lengthQ8 ? 2 : 1) * unit;
                     for (unsigned ch = firstChannel; ch < channels; ++ch) {
                         const int row = project(ch, sample(ch, unsigned(index)));
                         const int top = std::min(int(spans[ch] & ((1u << shift) - 1)), std::max(0, row - radius));
@@ -6969,7 +6955,7 @@ void drawAnalyze(Canvas &c, const Scope &scope, const ScopeReadouts &reads) {
     const auto accent = channelColor(scope, ch);
     c.text(X + 236, Y + 29, channelLabel(scope, ch), 1, accent);
     if (scope.analyzeRow() < Scope::MeasurementSlots && scope.timeView())
-        c.text(X + 145, Y + 29, scope.measurementViewport() ? "REL: WINDOW" : "REL: RECORD", 1, c.muted());
+        c.text(X + 145, Y + 29, scope.measurementViewport() ? "REL: VISIBLE" : "REL: FULL REC", 1, c.muted());
     else if (scope.analyzeRow() == Scope::ViewRow)
         c.text(X + 145, Y + 29, "REL: TRANSFER", 1, c.muted());
     else if (scope.analyzeRow() == Scope::WaveformRow)
@@ -7313,11 +7299,11 @@ void drawDecoderAnnotations(Canvas &c, const Scope &scope) {
         c.centered(LabelY, message, 1, events.slow ? Yellow : c.muted());
         return;
     }
-    const int span = scope.viewSamples(), first = scope.viewStart(span);
+    const auto window = scope.timeWindow();
     int nextLabel = X;
     for (unsigned i = 0; i < events.count; ++i) {
         const auto &event = events.events[i];
-        const int x = X + int((int64_t(event.sample) - first) * ScopeColumns / span);
+        const int x = X + window.column(int64_t(event.sample) * Scope::SampleUnit);
         const auto ink = event.flags & ~Read ? Yellow : Green;
         c.box(x, Top, 1, 2, ink);
         char label[10]{};
@@ -9485,12 +9471,9 @@ void drawScopeFrame(uint16_t *pixels, const Scope &scope, TraceColumn *trace, co
             if (showScale || editingScale) {
                 const auto time = scope.nanosecondsPerDiv();
                 if (scope.timeView() && !rolling && (scope.zoomed() || scope.recordOverview()) && scope.count()) {
-                    const auto sample = scope.recordPeriod();
-                    const uint64_t ticks = uint64_t(scope.viewSamples()) * sample.ticks;
                     WaveformMeasurements scale;
                     scale.valid = scale.timed = true;
-                    scale.periodNs = (ticks / sample.hz) * 100000000 +
-                                     ((ticks % sample.hz) * 100000000 + sample.hz / 2) / sample.hz;
+                    scale.periodNs = scope.displayedTimePerDivNs();
                     char label[12];
                     formatMeasurement(Measurement::Period, scale, false, label);
                     scaleLabel(timeX, label, c.readout());

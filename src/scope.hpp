@@ -851,6 +851,23 @@ public:
     int cursorPosition(unsigned line) const;
     uint64_t cursorDeltaNs() const;
     int cursorDeltaLevel() const;
+    // Time plots retain fractional samples through projection and cursor readout.
+    static constexpr int SampleBits = 8, SampleUnit = 1 << SampleBits;
+    struct TimeWindow {
+        int64_t start, span; // in SampleUnit fractions
+        int first() const { return int(start >> SampleBits); }
+        int end() const { return int((start + span) >> SampleBits); }
+        int column(int64_t position) const {
+            return span ? int(((position - start) * PlotColumns + span / 2) / span) : 0;
+        }
+    };
+    TimeWindow timeWindow() const;
+    uint64_t displayedTimePerDivNs() const { return timeDistanceNs(timeWindow().span * (PlotColumns / 10)); }
+    int64_t triggerPosition() const;
+    int recordTriggerValue() const {
+        if (!triggered()) return 0;
+        return recordEdgeTrigger_ ? recordTriggerLevel_ : sample(unsigned(edgeIndex_), recordTriggerChannel_);
+    }
     int viewSamples() const;
     int viewStart(int span) const;
     bool measurementsVisible() const { return readouts_.visible; }
@@ -1075,10 +1092,13 @@ private:
     void pinTimeCursors();
     void resetRecordEdits();
     int64_t cursorSample(unsigned pixel) const;
+    uint64_t timeDistanceNs(uint64_t distance) const;
     void restoreHeldView();
     void leaveRecordOverview();
     void leaveZoom();
+    int64_t spanAtZoom(int zoom) const;
     int viewSamplesAtZoom(int zoom) const;
+    int64_t windowStart(int64_t span) const;
     bool boundedTimeView(int span) const;
     bool saveReference();
     void clearReference();
@@ -1227,7 +1247,7 @@ private:
         int zoom;
         bool active = false;
     } heldView_{};
-    // Positions in 1/PlotColumns of a sample, independent of display rounding.
+    // Positions in 1/(PlotColumns * SampleUnit) of a sample, independent of display rounding.
     int64_t cursorSamples_[2]{};
     bool cursorsPinned_ = false, triggerEdited_ = false;
     int frozenTime_ = -1, frozenPan_ = 0, frozenZoom_ = 1;
@@ -1298,6 +1318,8 @@ private:
     unsigned nextInput_ = 0, inputDecimation_ = 1;
     int edgeIndex_ = -1, postRemaining_ = -1;
     uint8_t recordTriggerChannel_ = 0;
+    int recordTriggerLevel_ = 0;
+    bool recordEdgeTrigger_ = false;
     Control control_ = Control::Scale, zoomReturn_ = Control::Scale, traceControl_ = Control::Scale;
     Input input_ = Input::Off;
     InputFault inputFault_ = InputFault::Unknown;

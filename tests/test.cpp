@@ -2824,6 +2824,97 @@ void disableScopeFooterTiming(Scope &scope) {
     assert(scope.restoreAcquisitionPreferences(settings));
 }
 
+void scopeGridAgreement() {
+    // Inject rational ADC periods independently of the board's timebase planner.
+    for (const auto period : {SamplePeriod{4, 280000000}, SamplePeriod{1, 280000000},
+                              SamplePeriod{19, 180000000}, SamplePeriod{17, 64000000}}) {
+        Scope scope;
+        auto settings = scope.acquisitionPreferences();
+        settings.timebaseNs = 10000;
+        settings.cursors.mode = Scope::CursorMode::Both;
+        settings.cursors.position[0] = 135;
+        settings.cursors.position[1] = 162;
+        assert(scope.restoreAcquisitionPreferences(settings));
+        scope.key(Key::Mode);
+        scope.setAdcGains(100, 100);
+        assert(scope.configureRecordDepth(128) && scope.configureTrigger(Scope::TriggerMode::Single, 0, true, 50));
+        uint16_t block[256];
+        for (unsigned i = 0; i < std::size(block); ++i) block[i] = i < 120 ? 224 : 32;
+        assert(scope.ingestAdc(block, std::size(block), period) == 1);
+        assert(scope.triggered() && scope.displayedTimePerDivNs() == 10000);
+        assert(scope.cursorDeltaNs() == 10000);
+    }
+
+    static uint16_t pixels[Width * Height];
+    for (bool rising : {false, true}) {
+        Scope scope;
+        scope.key(Key::Mode);
+        scope.setAdcGains(100, 100);
+        assert(scope.configureRecordDepth(128) && scope.configureTrigger(Scope::TriggerMode::Single, 0, rising, 50));
+        uint16_t block[256];
+        for (unsigned i = 0; i < std::size(block); ++i) block[i] = (i < 120) == rising ? 208 : 48;
+        assert(scope.ingestAdc(block, std::size(block), 500000) == 1 && scope.triggered());
+        const auto edge = scope.edgeIndex();
+        for (auto mode : {TraceInterpolation::Linear, TraceInterpolation::Spline, TraceInterpolation::Sinc}) {
+            for (bool aa : {false, true}) {
+                scope.restoreDisplayPreferences(aa, Scope::TraceStyle::Vectors, mode, false);
+                assert(scope.triggerPosition() == (2 * edge - 1) * Scope::SampleUnit / 2);
+                const auto window = scope.timeWindow();
+                assert(window.column(scope.triggerPosition()) == Scope::PlotColumns / 2);
+                drawDarkScope(pixels, scope);
+                assert(pixels[50 * Width + 160] == scope.plotColor(Scope::PlotColor::Channel1));
+            }
+        }
+        // Editing the next trigger in HOLD must not move this capture.
+        const auto start = scope.timeWindow().start;
+        assert(scope.configureTriggerLevel(Scope::TriggerField::Level, 250));
+        assert(scope.timeWindow().start == start);
+    }
+
+    // At gain 100, +/-32 signed ADC counts are exactly +/- one division.
+    static uint32_t raw[Scope::Capacity];
+    for (unsigned i = 0; i < Scope::Capacity; ++i) raw[i] = (i % 20 < 10) ? 0x20e0 : 0xe020;
+    for (unsigned channel : {0u, 1u}) {
+        Scope scope;
+        auto settings = scope.acquisitionPreferences();
+        settings.cursors.channel = channel;
+        settings.cursors.position[2] = 54;
+        settings.cursors.position[3] = 90;
+        assert(scope.restoreAcquisitionPreferences(settings));
+        scope.key(Key::Mode);
+        scope.setAdcGains(100, 100);
+        for (int mv : ScopeVoltageRanges) {
+            for (unsigned index = 0; index < Scope::probeChoices(); ++index) {
+                const int ratio = Scope::probeChoiceRatio(index);
+                assert(scope.configureChannel(channel, {true, false, unsigned(mv), unsigned(ratio), 0}));
+                scope.captureAdc(raw, 10000);
+                assert(scope.sample(0, channel) == (channel ? mv : -mv));
+                assert(scope.sample(10, channel) == (channel ? -mv : mv));
+                assert(scope.cursorDeltaLevel() == 2 * mv * ratio);
+                drawDarkScope(pixels, scope);
+                const auto ink = scope.plotColor(channel ? Scope::PlotColor::Channel2 : Scope::PlotColor::Channel1);
+                // The first two plateaus in the 500-sample view straddle zero.
+                const int sign = channel ? 1 : -1;
+                const int start = scope.viewStart(scope.viewSamples());
+                const int x = 25 + ((20 - start % 20 + 4) * Scope::PlotColumns) / 500;
+                assert(pixels[(119 - sign * 18) * Width + x] == ink);
+                assert(pixels[(119 + sign * 18) * Width + x + 5] == ink);
+                const auto result = measureWaveform(scope.channelSamples(channel), 200, scope.recordPeriod(), UINT16_MAX);
+                assert(result.minimum == -mv && result.maximum == mv && result.mean == 0);
+                assert(result.rms == mv && result.acRms == mv && result.dutyTenths == 500);
+                assert(result.frequencyMilliHz == 5000000 && result.periodNs == 200000);
+                char stats[12], cursors[12];
+                formatMeasurement(Measurement::PeakToPeak, result, true, stats, ratio);
+                WaveformMeasurements delta;
+                delta.valid = true;
+                delta.maximum = scope.cursorDeltaLevel();
+                formatMeasurement(Measurement::PeakToPeak, delta, true, cursors);
+                assert(!std::strcmp(stats, cursors));
+            }
+        }
+    }
+}
+
 void waveformAntialiasing() {
     Scope scope;
     assert(scope.waveformAa());
@@ -2854,8 +2945,8 @@ void waveformAntialiasing() {
     // The trace projects halfway between these two rows, between grid lines.
     const int upper = 114 * Width + 100, lower = 115 * Width + 100;
     const auto holdPaper = crisp[55 * Width + 32];
-    assert(crisp[upper] == holdPaper && crisp[lower] != holdPaper);
-    assert(smooth[upper] == smooth[lower] && smooth[upper] != holdPaper && smooth[lower] != crisp[lower]);
+    assert(crisp[upper] != holdPaper && crisp[lower] == holdPaper);
+    assert(smooth[upper] == smooth[lower] && smooth[upper] != holdPaper && smooth[upper] != crisp[upper]);
     assert(std::equal(crisp, crisp + 47 * Width, smooth));
     scope.key(Key::F4);
     scope.key(Key::F3);
@@ -2875,9 +2966,9 @@ void waveformAntialiasing() {
     drawDarkScope(smooth, scope);
     // Between two widely spaced samples, a diagonal passes between these rows.
     constexpr int Column = 71;
-    assert(crisp[130 * Width + Column] == 0 && crisp[131 * Width + Column] == 0);
+    assert(crisp[130 * Width + Column] != 0 && crisp[131 * Width + Column] != 0);
     assert(smooth[130 * Width + Column] != 0 && smooth[131 * Width + Column] != 0);
-    assert(crisp[155 * Width + Column] != smooth[155 * Width + Column]);
+    assert(crisp[155 * Width + Column] == smooth[155 * Width + Column]);
     assert(smooth[155 * Width + Column] == smooth[155 * Width + 200]);
     assert(smooth[83 * Width + 200] == crisp[83 * Width + 200]);
 
@@ -3053,6 +3144,8 @@ void scopeTraceAveraging() {
     const unsigned length = unsigned(scope.viewSamples()) / ScopeColumns;
     assert(int64_t(view.lookup[0][120]) * length > INT32_MAX);
     drawDarkScope(buffers[0], scope, &packedAverage);
+    assert(buffers[0][47 * Width + 100] == scope.plotColor(Scope::PlotColor::Channel1));
+    assert(buffers[0][191 * Width + 100] == scope.plotColor(Scope::PlotColor::Channel2));
     assert(scope.packedRecord());
     scope.channelSamples(0);
     drawDarkScope(full, scope, &convertedAverage);
@@ -3172,7 +3265,7 @@ void scopeTraceStyles() {
     };
     const auto record = scope.recordRevision(), trigger = scope.triggerRevision();
     drawDarkScope(frame, scope);
-    assert(scope.traceStyle() == Style::Vectors && pixel(160, 119) == Blue);
+    assert(scope.traceStyle() == Style::Vectors && pixel(93, 119) == Blue && pixel(160, 119) != Blue);
     cycle(scope);
     drawDarkScope(frame, scope);
     assert(scope.traceStyle() == Style::Points && pixel(25, 155) == Blue && pixel(160, 83) == Blue);
@@ -8180,7 +8273,7 @@ void scopeDecoderAnnotations() {
     const auto &visible = scope.decodedAnnotations();
     assert(visible.count && !visible.truncated && visible.events[0].sample >= scope.viewStart(scope.viewSamples()));
     assert(visible.events[visible.count - 1].sample < scope.viewStart(scope.viewSamples()) + scope.viewSamples());
-    const int x = 25 + (visible.events[0].sample - scope.viewStart(scope.viewSamples())) * ScopeColumns / scope.viewSamples();
+    const int x = 25 + scope.timeWindow().column(int64_t(visible.events[0].sample) * Scope::SampleUnit);
     constexpr int TickY = 47 + Scope::PlotRows + 1;
 
     auto meter = darkReferenceMeter();
@@ -11333,7 +11426,7 @@ void scopeAutoKeyViews() {
     scope.key(Key::Right);
     assert(scope.viewStart(scope.viewSamples()) > start);
     for (unsigned i = 0; i < Scope::Capacity; ++i) scope.key(Key::Right);
-    assert(scope.viewStart(scope.viewSamples()) == int(scope.count()) - scope.viewSamples());
+    assert(scope.timeWindow().end() == int(scope.count()));
     scope.key(Key::Left);
     assert(scope.viewStart(scope.viewSamples()) < int(scope.count()) - scope.viewSamples());
     assert(scope.recordRevision() == record && scope.triggerRevision() == trigger && !scope.running());
@@ -11406,7 +11499,7 @@ void scopeRecordOverview() {
     for (unsigned i = 0; i < 16; ++i) scope.key(Key::Right);
     assert(scope.overviewSample() == Scope::MaximumDepth - 1);
     scope.key(Key::F4);
-    assert(!scope.recordOverview() && scope.viewStart(detail) == int(Scope::MaximumDepth) - detail);
+    assert(!scope.recordOverview() && scope.timeWindow().end() == int(Scope::MaximumDepth));
     scope.key(Key::Left);
     assert(scope.viewStart(detail) < int(Scope::MaximumDepth) - detail);
     scope.key(Key::Down);
@@ -11425,15 +11518,15 @@ void scopeRecordOverview() {
     constexpr unsigned Repeats[] = {7, 8, 16, 24};
     constexpr int Divisions[] = {1, 2, 4, 8};
     for (unsigned i = 0; i < std::size(Repeats); ++i) {
-        const auto before = scope.viewStart(normal);
+        const auto before = scope.timeWindow();
         scope.key(Key::Right, Repeats[i]);
-        assert(scope.viewStart(normal) == before + Divisions[i] * (normal / 10));
+        assert(scope.timeWindow().start == before.start + Divisions[i] * (before.span / 10));
     }
-    for (unsigned i = 0; i < 300 && scope.viewStart(normal) < int(scope.count()) - normal; ++i)
+    for (unsigned i = 0; i < 300 && scope.timeWindow().end() < int(scope.count()); ++i)
         scope.key(Key::Right, 24);
     const auto atEnd = scope.viewStart(normal);
     const auto atEndRevision = scope.revision();
-    assert(atEnd == int(Scope::MaximumDepth) - normal);
+    assert(scope.timeWindow().end() == int(Scope::MaximumDepth));
     scope.key(Key::Right, 24);
     assert(scope.revision() == atEndRevision);
     scope.key(Key::Left);
@@ -11667,11 +11760,11 @@ void scopePanDirection() {
     scope.key(Key::Hold);
     scope.rangeKey(true);
     scope.key(Key::Up);
-    const int detail = scope.viewSamples(), before = scope.viewStart(detail);
+    const auto before = scope.timeWindow();
     scope.key(Key::Right, 8);
-    assert(scope.viewStart(detail) == before - 2 * (detail / 10));
+    assert(scope.timeWindow().start == before.start - 2 * (before.span / 10));
     scope.key(Key::Left);
-    assert(scope.viewStart(detail) == before - detail / 10);
+    assert(scope.timeWindow().start == before.start - before.span / 10);
 }
 
 void scopePersistence() {
@@ -12971,7 +13064,7 @@ void scopeTriggerShortcuts() {
     while (scope.triggerField(scope.triggerMenuRow()) != Field::Center) scope.key(Key::Down);
     scope.key(Key::Right);
     const auto span = scope.viewSamples();
-    assert(scope.pan() == 0 && edge - scope.viewStart(span) == (span - 1) / 2);
+    assert(scope.pan() == 0 && edge - scope.viewStart(span) == span / 2);
     assert(scope.pretrigger() == 50 && scope.triggerLevel() == 0 && scope.recordPretrigger() == 20);
 
     assert(scope.configureTrigger(Mode::Single, 1, true, 30));
@@ -13014,7 +13107,7 @@ void scopeTriggerAnchor() {
     assert(scope.triggered() && !scope.running() && scope.lockTrigger());
     const auto fingerprint = scope.recordFingerprint(), triggerRevision = scope.triggerRevision();
     const int span = scope.viewSamples();
-    const int lockedStart = scope.edgeIndex() - (span - 1) / 5;
+    const int lockedStart = scope.edgeIndex() - span / 5;
     assert(lockedStart != 0 && scope.viewStart(span) == lockedStart);
     scope.key(Key::F4);
     for (unsigned row = 0; row < Scope::ViewRow; ++row) scope.key(Key::Down);
@@ -13047,7 +13140,7 @@ void scopeTriggerAnchor() {
     assert(scope.triggerMenu());
     while (scope.triggerField(scope.triggerMenuRow()) != Field::Center) scope.key(Key::Down);
     scope.key(Key::Right);
-    assert(scope.lockTrigger() && !scope.pan() && scope.edgeIndex() - scope.viewStart(span) == (span - 1) / 2);
+    assert(scope.lockTrigger() && !scope.pan() && scope.edgeIndex() - scope.viewStart(span) == span / 2);
     assert(scope.recordFingerprint() == fingerprint && scope.recordPretrigger() == 20);
 }
 
@@ -24488,6 +24581,7 @@ int main() {
     scopeHeaderSpacing();
     scopeFooterAveraging();
     scopeTriggerLevelPreferences();
+    scopeGridAgreement();
     waveformAntialiasing();
     scopeTraceAveraging();
     scopeTraceInterpolation();

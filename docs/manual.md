@@ -241,7 +241,7 @@ The badge under the battery shows **WAIT**, **TRIG**, **AUTO** (free-running), *
 | --- | --- | --- |
 | ![Probe ratio picker](screenshots/scope-probe-ratio.png) | ![Zoom and Pan control active on a held trace](screenshots/scope-zoom-pan.png) | ![Overview showing the selected interval of a deep record](screenshots/scope-record-overview.png) |
 
-When you zoom in far enough to see individual samples, dots on the waveform mark recorded values. The line between dots is an estimate. Try switching between Sinc and Linear on a held edge to see how interpolation changes the curve.
+When you zoom in far enough to see individual samples, dots on the waveform mark recorded values. The line between dots is an estimate. On a magnified vector trace, the trigger diamond follows the estimated edge crossing. Waveform AA smooths the line without changing the selected interpolation. Try switching between Sinc and Linear on a held edge to see how interpolation changes the curve.
 
 | Trigger edited during HOLD | Recorded points on a magnified trace |
 | --- | --- |
@@ -261,11 +261,13 @@ Tap **F4 Analyze**, use **↑/↓** to select a row, and press **→** to open i
 | --- | --- |
 | ![Four measurements per trace below the grid](screenshots/scope-eight-readings.png) | ![Scope showing generator frequency, trigger configuration and probe ratio](screenshots/scope-source.png) |
 
+To compare readings with the trace, press **HOLD** and open **Analyze → Measurements**. With a reading selected, press **REL** to switch between **FULL REC** and **VISIBLE**. The default includes the entire capture, so a peak outside the grid can affect Vpp. The visible setting uses samples from the displayed window. An interpolated curve can extend beyond the recorded peaks.
+
 Under **Scope Setup → Display**, **Stats Averaging** smooths live readings over **2 s** by default. **Stats Update** refreshes them every **250 ms** by default. HOLD shows the frozen capture’s statistics. **Cursors** places markers on the trace or spectrum. **Math** selects the plot view, channel arithmetic and FFT options. **Decoders** opens the protocol events. **Load/Save** handles saved captures and the reference overlay.
 
 The **CH1 DV** or **CH2 DV** label identifies which input supplies the voltage scale. Change it with **F1** in the cursor dialog. Time cursors stay on the same instants when you pan or zoom a held capture. If a line moves offscreen, select it and tap a horizontal arrow to bring it to the nearest edge.
 
-Tap an arrow to move a cursor by one pixel. Hold the arrow to move faster. **DT** is the time between lines. **1/DT** gives the frequency only when the lines span one period.
+Tap an arrow to move a cursor by one pixel. On the time plot, one division spans 27 pixels horizontally and 18 vertically. At 1 V/div a one-pixel vertical step is about 56 mV. The voltage cursors measure the distance between lines, so a small difference from the sample-based Vpp reading is normal. Hold the arrow to move faster. **DT** is the time between lines. **1/DT** gives the frequency only when the lines span one period.
 
 | Time and level cursors | Channel Math |
 | --- | --- |
